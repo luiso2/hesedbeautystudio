@@ -7,14 +7,24 @@
 }
 
 @font-face {
-  font-family: "Jost";
+  font-family: "Montserrat";
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
-  src: url("/fonts/jost-latin.woff2") format("woff2");
+  src: url("/fonts/montserrat-latin.woff2") format("woff2");
 }
 
 :root {
   --font-display: "Bodoni Moda", Didot, Georgia, serif;
-  --font-body: "Jost", "Avenir Next", Arial, sans-serif;
+  --font-body: "Montserrat", Arial, sans-serif;
+  --heading-tracking: -0.02em;
+}
+
+:where(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--font-display);
+  letter-spacing: var(--heading-tracking);
+}
+
+:where(button, input, select, textarea) {
+  font-family: var(--font-body);
 }

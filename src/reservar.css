@@ -22,7 +22,7 @@
 .booking-main { width: min(100% - 2 * clamp(20px, 5vw, 80px), 1260px); margin: 0 auto; padding: clamp(55px, 7vw, 98px) 0 90px; }
 .booking-heading { max-width: 720px; margin-bottom: 44px; }
 .booking-kicker, .booking-step__count, .booking-summary__eyebrow { color: #85601f; font-size: 10px; font-weight: 600; letter-spacing: .19em; }
-.booking-heading h1 { margin: 15px 0 14px; font: clamp(54px, 6vw, 84px)/1.03 var(--font-display); letter-spacing: .005em; }
+.booking-heading h1 { margin: 15px 0 14px; font: clamp(54px, 6vw, 84px)/1.03 var(--font-display); letter-spacing: var(--heading-tracking); }
 .booking-heading h1 em { color: #9b7240; font-family: var(--font-display); font-style: normal; }
 .booking-heading > p:last-child { max-width: 650px; color: #60574d; font-size: 14px; line-height: 1.75; }
 .booking-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, .75fr); gap: 30px; align-items: start; }

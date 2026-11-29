@@ -35,9 +35,9 @@ for (const file of files) await copyFile("client/" + file, dir + "/" + file);
 await mkdir(dir + "/fonts", { recursive: true });
 const brandFiles = [
   "maria-hesed-mark.webp", "studio-light.webp", "maria-hesed-icon.png", "marca.css",
-  "studio-fonts.css", "fonts/bodoni-moda-roman-latin.woff2", "fonts/jost-latin.woff2",
+  "studio-fonts.css", "fonts/bodoni-moda-roman-latin.woff2", "fonts/montserrat-latin.woff2",
 ];
-for (const license of ["bodonimoda-OFL.txt", "jost-OFL.txt"]) {
+for (const license of ["bodonimoda-OFL.txt", "montserrat-OFL.txt"]) {
   await copyFile("../public/fonts/" + license, dir + "/fonts/" + license);
 }
 for (const file of brandFiles) await copyFile("../public/" + file, dir + "/" + file);
