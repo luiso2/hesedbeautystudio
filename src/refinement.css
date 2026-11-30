@@ -140,7 +140,7 @@ body { background: var(--paper); }
   box-sizing: border-box;
   width: clamp(27px, 8vw, 34px); height: auto; aspect-ratio: 1;
   border: 1px solid var(--edge); border-radius: 6px;
-  background: var(--paper) url("/img/resultados-miniaturas-cinco.webp") var(--crop, 0%) center / 500% 100% no-repeat;
+  background: var(--paper) url("/img/resultados-miniaturas-perfil.webp") var(--crop, 0%) center / 500% 100% no-repeat;
 }
 .results-gallery__dots [aria-describedby="result-caption-comparativa"] { --crop: 25%; }
 .results-gallery__dots [aria-describedby="result-caption-metalterapia"] { --crop: 50%; }

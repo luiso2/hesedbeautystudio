@@ -213,21 +213,26 @@
       <section id="maderoterapia" class="wood-journey" aria-labelledby="wood-title">
         <figure>
           <a class="skip-link" href="#servicios" data-i18n="wood.skip">Saltar al catálogo de tratamientos</a>
-          <video playsinline muted preload="none" disablepictureinpicture disableremoteplayback aria-describedby="wood-description"></video>
-          <picture aria-hidden="true">
-            <source media="(scripting: none) and (orientation: portrait)" data-still-media="(orientation: portrait)" srcset="/img/madera-luz-corte-v.webp">
-            <source media="(scripting: none) and (min-width: 761px) and (min-aspect-ratio: 43/20) and (any-pointer: fine)" data-still-media="(min-width: 761px) and (min-aspect-ratio: 43/20) and (any-pointer: fine)" srcset="/img/madera-luz-corte-pano.webp">
-            <source media="(scripting: none)" data-still-media="all" srcset="/img/madera-luz-corte-h.webp">
-            <source media="(orientation: portrait)" srcset="/img/madera-luz-inicio-v.webp">
-            <source media="(min-width: 761px) and (min-aspect-ratio: 43/20) and (any-pointer: fine)" srcset="/img/madera-luz-inicio-pano.webp">
-            <img src="/img/madera-luz-inicio-h.webp" alt="" loading="lazy" decoding="async">
-          </picture>
-          <span class="wood-progress" aria-hidden="true"></span>
-          <svg class="wood-pointer" aria-hidden="true" focusable="false">
-            <path class="wood-leader"></path>
-            <g class="wood-focus"><circle class="wood-focus-ring" r="11"></circle><circle class="wood-focus-dot" r="3"></circle></g>
-          </svg>
+          <div class="wood-screen">
+            <video playsinline muted preload="none" disablepictureinpicture disableremoteplayback aria-describedby="wood-description"></video>
+            <picture aria-hidden="true">
+              <source media="(scripting: none) and (orientation: portrait)" data-still-media="(orientation: portrait)" srcset="/img/madera-luz-corte-v.webp">
+              <source media="(scripting: none) and (min-width: 761px) and (min-aspect-ratio: 43/20) and (any-pointer: fine)" data-still-media="(min-width: 761px) and (min-aspect-ratio: 43/20) and (any-pointer: fine)" srcset="/img/madera-luz-corte-pano.webp">
+              <source media="(scripting: none)" data-still-media="all" srcset="/img/madera-luz-corte-h.webp">
+              <source media="(orientation: portrait)" srcset="/img/madera-luz-inicio-v.webp">
+              <source media="(min-width: 761px) and (min-aspect-ratio: 43/20) and (any-pointer: fine)" srcset="/img/madera-luz-inicio-pano.webp">
+              <img src="/img/madera-luz-inicio-h.webp" alt="" loading="lazy" decoding="async">
+            </picture>
+            <span class="wood-progress" aria-hidden="true"></span>
+            <svg class="wood-pointer" aria-hidden="true" focusable="false">
+              <g class="wood-focus"><circle class="wood-focus-ring" r="11"></circle><circle class="wood-focus-dot" r="3"></circle></g>
+            </svg>
+          </div>
           <ol class="wood-notes" aria-labelledby="wood-title">
+            <li class="wood-intro is-current">
+              <strong data-i18n="wood.title">Maderoterapia por dentro</strong>
+              <span data-i18n="wood.intro">Sigue la copa al deslizar para ver cómo responde el tejido bajo la piel.</span>
+            </li>
             <li data-anatomy="pressure">
               <strong data-i18n="wood.pressureTitle">Bajo la copa</strong>
               <span data-i18n="wood.pressureText">Debajo del borde de la copa se forma una hendidura en la superficie de la piel.</span>
@@ -1103,7 +1108,7 @@
                 <figure class="results-gallery__slide" role="group" aria-roledescription="diapositiva" aria-label="4 de 5">
                   <div class="results-gallery__image results-gallery__image--paired">
                     <div class="results-gallery__comparison">
-                      <img src="/img/resultados-corporal-lateral.webp" srcset="/img/resultados-corporal-lateral-640.webp 640w, /img/resultados-corporal-lateral.webp 1440w" sizes="auto, (max-width: 760px) 90vw, 560px" alt="Abdomen de perfil antes de la sesión a la izquierda y después a la derecha" data-i18n-alt="res.sidePairAlt" width="1440" height="827" loading="lazy" decoding="async" />
+                      <img src="/img/resultados-perfil-antes-despues.webp" srcset="/img/resultados-perfil-antes-despues-640.webp 640w, /img/resultados-perfil-antes-despues.webp 1440w" sizes="auto, (max-width: 760px) 90vw, 560px" alt="Abdomen de perfil antes de la sesión a la izquierda y después a la derecha" data-i18n-alt="res.sidePairAlt" width="1440" height="827" loading="lazy" decoding="async" />
                       <div class="results-gallery__labels" aria-hidden="true">
                         <span data-i18n="res.before">Antes</span><span data-i18n="res.after">Después</span>
                       </div>

@@ -8,18 +8,27 @@
 .wood-journey figure {
   position: sticky;
   top: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
   margin: 0;
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
-  background: #735641;
+  background: var(--paper);
+  transform: translate3d(0, 0, 0);
 }
-.wood-journey :is(video, picture, img) {
+.wood-screen {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  background: #211b17;
+}
+.wood-screen :is(video, picture, img) {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   pointer-events: none;
 }
 .wood-journey .has-frame picture { visibility: hidden; }
@@ -42,66 +51,79 @@ body.menu-open .wood-journey { z-index: auto; }
   .wood-journey .has-frame picture { visibility: visible; }
 }
 
-.wood-pointer,
-.wood-notes { pointer-events: none; position: absolute; }
+.wood-pointer { pointer-events: none; position: absolute; }
 .wood-pointer { inset: 0; width: 100%; height: 100%; visibility: hidden; }
 .has-frame .wood-pointer.is-visible { visibility: visible; }
 .wood-focus-ring { fill: #fff9e91f; stroke: #fffae9; stroke-width: 1.4; }
 .wood-focus-dot { fill: #fff9df; stroke: #664d36; stroke-width: 1; }
-.wood-leader { fill: none; stroke: #fff8e6cc; stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; }
-.wood-focus, .wood-leader { filter: drop-shadow(0 1px 1px #382616a6); }
+.wood-focus { filter: drop-shadow(0 1px 1px #382616a6); }
+
+/* All cues share one grid cell. The tallest translation reserves the caption
+   band before playback starts, so a new line cannot resize the film. */
 .wood-notes {
-  left: 50%; right: 0; bottom: 0; margin: 0; list-style: none;
-  padding: 0 clamp(20px, 3vw, 54px) max(26px, env(safe-area-inset-bottom));
-  color: #fffbf3;
+  display: grid;
+  margin: 0;
+  padding: 16px max(24px, calc((100% - 1060px) / 2)) max(18px, env(safe-area-inset-bottom));
+  list-style: none;
+  background: var(--paper);
+  color: var(--ink);
+  border-top: 1px solid #d8c4a5;
 }
-.wood-notes:has(.is-current)::before {
-  content: ""; position: absolute; inset: -58px 0 0; pointer-events: none;
-  background: linear-gradient(0deg, #20170ff5, #281c14d9 48%, transparent);
+.wood-notes li {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.4fr);
+  align-content: center;
+  align-items: center;
+  column-gap: clamp(20px, 4vw, 64px);
+  position: relative;
+  visibility: hidden;
 }
-.wood-notes li { display: none; position: relative; max-width: 34rem; }
-.has-frame .wood-notes li.is-current { display: block; }
-.wood-notes strong { display: block; margin: 0 0 5px; font: 400 clamp(24px, 2.3vw, 39px)/1.05 var(--font-display); }
-.wood-notes span { display: block; text-wrap: pretty; font: 500 clamp(14px, 1.07vw, 18px)/1.45 var(--font-body); }
+.wood-notes li.is-current { visibility: visible; }
+.wood-notes strong { grid-area: 1 / 1; font: 400 clamp(24px, 2.4vw, 37px)/1.1 var(--font-display); }
+.wood-notes span { grid-area: 1 / 2; border-left: 1px solid #c3aa82; padding-left: clamp(16px, 2vw, 32px); text-wrap: pretty; font: 400 clamp(14px, 1.12vw, 17px)/1.46 var(--font-body); }
+.wood-notes span[hidden] { display: block; visibility: hidden; }
 @media (orientation: portrait) {
-  .wood-notes { left: 0; padding: 0 20px max(17px, env(safe-area-inset-bottom)); }
+  .wood-notes { padding: 12px 20px max(16px, env(safe-area-inset-bottom)); }
+  .wood-notes li { grid-template-columns: 1fr; row-gap: 4px; }
+  .wood-notes span { grid-area: 2 / 1; padding: 0; border: 0; }
 }
 @media (max-height: 540px) and (orientation: landscape) {
-  .wood-notes { padding: 0 14px 10px; }
-  .wood-notes strong { font-size: 20px; }
+  .wood-notes { padding: 8px 18px max(8px, env(safe-area-inset-bottom)); }
+  .wood-notes strong { font-size: 21px; }
   .wood-notes span { font-size: 13px; }
 }
-.wood-notes span[hidden], .wood-still-note,
-.wood-journey.still :is(video, .wood-pointer, .wood-notes, #wood-description) { display: none; }
-.wood-journey.still figure { position: relative; height: auto; }
+.wood-still-note, .wood-journey.still :is(video, .wood-pointer, .wood-notes, #wood-description) { display: none; }
+.wood-journey.still figure { display: block; position: relative; height: auto; }
 .wood-journey.still picture { position: relative; display: block; height: 74svh; }
 .wood-still-note { margin: 0; padding: 24px var(--gutter); background: var(--paper); color: var(--ink); }
 .wood-journey.still .wood-still-note { display: block; }
 @media (scripting: none) {
-  .wood-journey figure { position: relative; height: auto; }
+  .wood-journey figure { display: block; position: relative; height: auto; }
   .wood-journey picture { position: relative; display: block; height: 74svh; }
   .wood-journey :is(.wood-pointer, .wood-notes, #wood-description) { display: none; }
   .wood-journey .wood-still-note { display: block; }
 }
 
-.wood-journey .is-leaving :is(.wood-pointer, .wood-notes) { opacity: 0; }
+.wood-journey .is-leaving .wood-pointer { opacity: 0; }
 
 #maderoterapia + #servicios {
   padding-block-start: clamp(98px, 8.5vw, 134px);
 }
 
 @keyframes wood-caption-in {
-  from { opacity: 0; transform: translateY(3px); }
+  from { opacity: .74; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .wood-journey .wood-pointer, .wood-journey .wood-notes { transition: opacity .32s ease; }
-  .has-frame .wood-notes li.is-current { animation: wood-caption-in .18s ease-out both; }
+  .wood-journey .wood-pointer { transition: opacity .25s ease; }
+  .has-frame .wood-notes .is-current strong,
+  .has-frame .wood-notes .is-current span:not([hidden]) {
+    animation: wood-caption-in .32s cubic-bezier(.22,1,.36,1) backwards;
+  }
 }
 .wood-journey.is-joining:not(.still) figure {
-  position: fixed;
-  inset: 0;
-  transform: translateZ(0);
+  transform: translate3d(0, var(--wood-covered, 0px), 0);
   clip-path: inset(0 0 var(--wood-covered, 0px));
 }
 .wood-journey.is-joining:not(.still) + .services {
@@ -134,16 +156,15 @@ body:has(.wood-journey.is-joining:not(.still)):not(.menu-open) .nav:focus-within
 
 /* A stable film frame keeps the edit aligned while mobile browser bars retract. */
 @media (pointer: coarse) {
-  .wood-journey:not(.still) figure { height: 100lvh; }
-  .wood-notes { bottom: calc(100lvh - 100dvh); }
+  .wood-journey:not(.still) figure { height: 100lvh; padding-bottom: calc(100lvh - 100dvh); }
 }
 @media (scripting: none) and (pointer: coarse) {
-  .wood-journey:not(.still) figure { height: auto; }
+  .wood-journey:not(.still) figure { height: auto; padding: 0; }
 }
 .wood-progress {
   display: none;
   position: absolute;
-  inset: 0 0 auto;
+  inset: auto 0 0;
   height: 2px;
   background: linear-gradient(90deg, #a98556, #ead7af);
   transform: scaleX(0);

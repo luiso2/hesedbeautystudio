@@ -3,6 +3,7 @@ import { anatomyCues, filmTime, scrollPosition } from './wood-anatomy-track.js';
 export function initWoodTherapyScroll(chapter) {
   const video = chapter.querySelector("video");
   const stage = chapter.querySelector("figure");
+  const screen = chapter.querySelector(".wood-screen");
   const cutawaySources = [...chapter.querySelectorAll("source[data-still-media]")].map(source => ({
     source, defaultMedia: source.media,
   }));
@@ -35,14 +36,23 @@ export function initWoodTherapyScroll(chapter) {
   let previousY = window.scrollY;
   let nearby = false;
   let frame = 0;
-  let lastStep = 0;
+  const fps = 24;
+  let following = false;
+  let previousTarget = 0;
+  let lastForwardMove = 0;
+  let rateSetAt = 0;
+  let advancedAt = 0;
+  let sampledTime = 0;
+  let playDenied = false;
+  let frameCallback = 0;
   let finishRequested = false;
 
   const progressLine = chapter.querySelector(".wood-progress");
   const notes = [...chapter.querySelectorAll("[data-anatomy]")];
   const pointer = chapter.querySelector(".wood-pointer");
   const focus = pointer.querySelector(".wood-focus");
-  const leader = pointer.querySelector(".wood-leader");
+  const intro = chapter.querySelector(".wood-intro");
+  let activePhase = -1;
   const fluidCaptions = [...chapter.querySelectorAll('[data-anatomy="fluid"] span')];
   let activeCue = -1;
 
@@ -52,40 +62,59 @@ export function initWoodTherapyScroll(chapter) {
     const index = next === -1 ? anatomyCues.length - 1 : next - 1;
     const cue = anatomyCues[index];
     if (index !== activeCue) {
-      notes[activeCue]?.classList.remove("is-current");
-      notes[index]?.classList.add("is-current");
+      (notes[activeCue] ?? intro).classList.remove("is-current");
+      (notes[index] ?? intro).classList.add("is-current");
       pointer.classList.toggle("is-visible", Boolean(cue?.points));
       activeCue = index;
     }
     if (cue?.phases) {
       const phase = cue.phases.filter(start => time >= start).length - 1;
-      fluidCaptions.forEach((caption, i) => { caption.hidden = i !== phase; });
+      if (phase !== activePhase) {
+        fluidCaptions.forEach((caption, i) => { caption.hidden = i !== phase; });
+        activePhase = phase;
+      }
     }
     if (!cue?.points) return;
     const sample = Math.min((time - cue.start) * 4, cue.points.length - 1);
     const first = Math.floor(sample);
     const a = cue.points[first], b = cue.points[Math.min(first + 1, cue.points.length - 1)];
     const at = axis => a[axis] + (b[axis] - a[axis]) * (sample - first);
-    // Map the landmark from the encoded anatomical pane through object-fit: cover.
-    const w = stage.clientWidth, h = stage.clientHeight;
+    // The film is contained inside its own viewport, above the caption band.
+    const w = screen.clientWidth, h = screen.clientHeight;
     const tall = video.videoHeight > video.videoWidth;
     const wide = video.videoWidth / video.videoHeight > 2;
-    const imageW = Math.max(w, h * video.videoWidth / video.videoHeight);
+    const imageW = Math.min(w, h * video.videoWidth / video.videoHeight);
     const imageH = imageW * video.videoHeight / video.videoWidth;
     const x = (w - imageW) / 2 + imageW * (tall ? at(1) : (1 + at(wide ? 3 : 0)) / 2);
     const y = (h - imageH) / 2 + imageH * (tall ? (1 + at(2)) / 2 : at(2));
-    const note = notes[index].parentElement;
-    const endX = note.offsetLeft + notes[index].offsetLeft + 2;
-    const endY = note.offsetTop + notes[index].offsetTop - 8;
     focus.setAttribute("transform", `translate(${x} ${y})`);
-    const radius = 11;
-    leader.setAttribute("d", endY > y + radius + 12
-      ? `M ${x} ${y + radius + 2} L ${x} ${y + radius + 10} L ${endX} ${endY}` : "");
+  }
+
+  function trackPresentedFrame() {
+    if (!nearby || document.hidden || frameCallback || !video.requestVideoFrameCallback) return;
+    frameCallback = video.requestVideoFrameCallback((_now, metadata) => {
+      frameCallback = 0;
+      if (!video.paused || (!video.seeking && Math.abs(metadata.mediaTime - video.currentTime) < 1 / fps)) {
+        annotate(metadata.mediaTime);
+      }
+      trackPresentedFrame();
+    });
+  }
+
+  function stopFrameTracking() {
+    if (frameCallback) video.cancelVideoFrameCallback(frameCallback);
+    frameCallback = 0;
+  }
+
+  function stopFollowing() {
+    if (!following) return;
+    following = false;
+    video.pause();
+    video.playbackRate = 1;
   }
 
   function stopFinale() {
     finishRequested = false;
-    lastStep = 0;
     if (!finale) return;
     finale = null;
     released = true;
@@ -113,6 +142,7 @@ export function initWoodTherapyScroll(chapter) {
   }
 
   function startFinale() {
+    stopFollowing();
     const run = { startY: window.scrollY, start: performance.now(), manual: false };
     catalogOrigin = run.startY;
     joinTime = catalogStart;
@@ -134,7 +164,7 @@ export function initWoodTherapyScroll(chapter) {
       finale.manual = true;
       video.pause();
     }
-    if (!video.seeking) annotate(video.currentTime);
+    if (!video.requestVideoFrameCallback && !video.seeking) annotate(video.currentTime);
     const time = finale.manual ? Math.min(video.duration, clockTime) : video.currentTime;
     // Muted playback can be denied in low-power mode. The same clock drives seeking there.
     if (finale.manual && !video.seeking) {
@@ -156,22 +186,63 @@ export function initWoodTherapyScroll(chapter) {
     schedule();
   }
 
-  // A wheel notch can span half a second of footage. Decode the intervening
-  // frames without consuming wheel events or changing the native page scroll.
+  // A forward gesture can use the decoder's normal playback queue. Reverse
+  // gestures and large jumps go straight to a frame in the most recent target.
+  function seekFrame(target) {
+    const frameIndex = Math.min(Math.round(target * fps), Math.ceil(video.duration * fps) - 1);
+    if (Math.floor(video.currentTime * fps) !== frameIndex) {
+      video.currentTime = (frameIndex + .1) / fps;
+    }
+  }
+
   function scrub(target) {
+    const now = performance.now();
+    if (target !== previousTarget) {
+      lastForwardMove = target > previousTarget ? now : 0;
+      previousTarget = target;
+    }
     const delta = target - video.currentTime;
-    if (Math.abs(delta) <= 1 / 48) { lastStep = 0; return; }
-    if (!desktop.matches || Math.abs(delta) <= 1 / 24) {
-      lastStep = 0;
-      video.currentTime = target;
+    if (delta < -1 / fps || delta > .95 || playDenied || reduced.matches) {
+      stopFollowing();
+      seekFrame(target);
       return;
     }
-    const now = performance.now();
-    const elapsed = lastStep ? Math.min(now - lastStep, 64) : 1000 / 60;
-    lastStep = now;
-    const step = Math.max(1 / 24, Math.abs(delta) * (1 - Math.exp(-elapsed / 105)));
-    video.currentTime += Math.sign(delta) * Math.min(step, Math.abs(delta));
-    // The next step is scheduled by seeked, after this frame is available.
+    // Keep one or two frames of runway. Otherwise each tiny wheel/touch
+    // movement seeks immediately and playback never gets a chance to start.
+    if (!following && delta >= 0 && delta < 2 / fps && now - lastForwardMove < 65) {
+      schedule();
+      return;
+    }
+    if (delta <= 1 / (2 * fps) || (!following && delta < 2 / fps)) {
+      stopFollowing();
+      seekFrame(target);
+      return;
+    }
+    if (!following || Math.abs(video.currentTime - sampledTime) > 1 / (2 * fps)) {
+      sampledTime = video.currentTime;
+      advancedAt = now;
+    } else if (now - advancedAt > 320 && delta > 2 / fps) {
+      // Some low-power browsers accept play() but never advance the movie.
+      playDenied = true;
+      stopFollowing();
+      seekFrame(target);
+      return;
+    }
+    // Changing playbackRate on every scroll tick can stall a hardware decoder.
+    const rate = Math.max(.5, Math.min(3.5, delta * 10));
+    if ((!following || now - rateSetAt >= 120) && Math.abs(video.playbackRate - rate) > .12) {
+      video.playbackRate = rate;
+      rateSetAt = now;
+    }
+    if (!following) {
+      following = true;
+      video.play().catch(error => {
+        if (error.name === "NotAllowedError" || error.name === "NotSupportedError") playDenied = true;
+        if (video.paused) stopFollowing();
+        schedule();
+      });
+    }
+    schedule();
   }
 
   function update() {
@@ -185,6 +256,12 @@ export function initWoodTherapyScroll(chapter) {
     joinCatalog(bounds);
     const travel = Math.max(1, bounds.height - stage.offsetHeight);
     const progress = Math.min(1, Math.max(0, -bounds.top / travel));
+    if (document.hidden || document.querySelector("dialog[open], .svc-modal.is-open, .menu-open")) {
+      stopFollowing();
+      stopFinale();
+      video.pause();
+      return;
+    }
     if (reduced.matches) {
       // Scrub the entire film with native scrolling, including its intro and
       // the last stroke as the catalog covers the viewport.
@@ -192,15 +269,14 @@ export function initWoodTherapyScroll(chapter) {
       const time = filmTime(scrollPosition(catalogStart) * progress) + (catalogEnd - catalogStart) * covered;
       stage.classList.toggle("is-leaving", time >= 17.5);
       if (!video.seeking) {
-        annotate(video.currentTime);
-        if (Math.abs(video.currentTime - time) > 1 / 48) video.currentTime = time;
+        if (!video.requestVideoFrameCallback) annotate(video.currentTime);
+        seekFrame(time);
       }
       return;
     }
     let target = filmTime(scrollPosition(introEnd) + progress * scrubDistance);
     if (finale) {
-      if (reverse || document.hidden || bounds.bottom < 0 ||
-          document.querySelector("dialog[open], .svc-modal.is-open, .menu-open")) stopFinale();
+      if (reverse || bounds.bottom < 0) stopFinale();
       else { advanceFinale(); return; }
     }
     if (target < finalCue - .1) {
@@ -208,9 +284,8 @@ export function initWoodTherapyScroll(chapter) {
       catalogOrigin = null;
       joinTime = catalogStart;
     }
-    if (released && bounds.bottom <= 1) return;
-    if (!released && !reverse && (forward || finishRequested) && target >= finalCue && bounds.bottom > 1 &&
-        !document.hidden && !document.querySelector("dialog[open], .svc-modal.is-open, .menu-open")) {
+    if (released && bounds.bottom <= 1) { stopFollowing(); return; }
+    if (!released && !reverse && (forward || finishRequested) && target >= finalCue && bounds.bottom > 1) {
       if (!desktop.matches || video.currentTime >= finalCue - 1 / 24) {
         finishRequested = false;
         startFinale();
@@ -232,11 +307,10 @@ export function initWoodTherapyScroll(chapter) {
     }
     stage.classList.toggle("is-leaving", target >= 17.5);
     if (video.seeking) return;
-    annotate(video.currentTime);
+    if (!video.requestVideoFrameCallback) annotate(video.currentTime);
     if (!introFinished && bounds.top >= -1) {
       const visibleHeight = Math.max(0, innerHeight - Math.max(0, bounds.top));
-      if (document.hidden || visibleHeight < stage.offsetHeight * .6 ||
-          document.querySelector("dialog[open], .svc-modal.is-open")) {
+      if (visibleHeight < stage.offsetHeight * .6) {
         video.pause();
         return;
       }
@@ -251,8 +325,10 @@ export function initWoodTherapyScroll(chapter) {
       }
       if (video.readyState < 2) return;
     }
-    introFinished = true;
-    video.pause();
+    if (!introFinished) {
+      introFinished = true;
+      video.pause();
+    }
     scrub(target);
   }
 
@@ -263,18 +339,21 @@ export function initWoodTherapyScroll(chapter) {
   function selectVideo() {
     if (!nearby) return;
     const axis = portrait.matches ? "v" : panoramic.matches && !panoramaFailed ? "pano" : "h";
-    // Cover can enlarge the image beyond the viewport width on tall phones.
+    // Match the rendition to the displayed film area and the device pixel ratio.
     const baseWidth = portrait.matches ? 1080 : 1920;
     const baseHeight = axis === "v" ? 1920 : axis === "pano" ? 720 : 1080;
-    const scale = Math.max(innerWidth / baseWidth, innerHeight / baseHeight) * devicePixelRatio;
+    const scale = Math.min(screen.clientWidth / baseWidth, screen.clientHeight / baseHeight) * devicePixelRatio;
     const connection = navigator.connection;
     const constrained = connection?.saveData || ["slow-2g", "2g", "3g"].includes(connection?.effectiveType);
     const uhd = scale >= 1.3 && !constrained && !unsupportedUhd.has(axis);
     const src = "/videos/madera-micro-" + axis + (uhd ? "-uhd" : "") + ".mp4";
     if (video.getAttribute("src") !== src) {
       stage.classList.remove("has-frame");
+      stopFollowing();
+      stopFrameTracking();
+      playDenied = false;
       stopFinale();
-      if (desktop.matches || reduced.matches) video.preload = "auto";
+      video.preload = "auto";
       video.src = src;
       video.load();
     }
@@ -282,6 +361,7 @@ export function initWoodTherapyScroll(chapter) {
   }
 
   video.addEventListener("loadeddata", () => {
+    trackPresentedFrame();
     if (chapter.classList.contains("still")) {
       useCutaway(false);
       chapter.classList.remove("still");
@@ -305,12 +385,22 @@ export function initWoodTherapyScroll(chapter) {
       resumeManualScroll();
     }
   });
-  addEventListener("pagehide", stopFinale);
-  video.addEventListener("seeked", schedule);
+  function suspend() {
+    stopFollowing();
+    stopFinale();
+    video.pause();
+    stopFrameTracking();
+  }
+  addEventListener("pagehide", suspend);
+  video.addEventListener("seeked", () => {
+    // WebKit may coalesce presentation callbacks when scrubbing a paused film.
+    if (nearby && video.paused && video.readyState >= 2) annotate(video.currentTime);
+    schedule();
+  });
   video.addEventListener("playing", schedule);
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) stopFinale();
-    else schedule();
+    if (document.hidden) suspend();
+    else { trackPresentedFrame(); schedule(); }
   });
   document.addEventListener("close", schedule, true);
   video.addEventListener("error", () => {
@@ -336,6 +426,7 @@ export function initWoodTherapyScroll(chapter) {
   panoramic.addEventListener("change", selectVideo);
   desktop.addEventListener("change", selectVideo);
   reduced.addEventListener("change", () => {
+    stopFollowing();
     stopFinale();
     video.pause();
     released = false;
@@ -344,9 +435,9 @@ export function initWoodTherapyScroll(chapter) {
   });
   const observer = new IntersectionObserver(([entry]) => {
     nearby = entry.isIntersecting;
-    if (nearby) selectVideo();
+    if (nearby) { trackPresentedFrame(); selectVideo(); }
     else {
-      stopFinale();
+      suspend();
       chapter.classList.remove("is-joining");
       navigation?.style.removeProperty("--wood-nav-opacity");
       navigation?.classList.remove("wood-nav-visible");
@@ -356,5 +447,5 @@ export function initWoodTherapyScroll(chapter) {
   observer.observe(chapter);
   addEventListener("scroll", schedule, { passive: true });
   addEventListener("resize", schedule, { passive: true });
-  addEventListener("pageshow", schedule);
+  addEventListener("pageshow", () => { trackPresentedFrame(); schedule(); });
 }

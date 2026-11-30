@@ -1,6 +1,7 @@
 // English dictionary. Keys mirror data-i18n attributes in index.html.
 // Spanish is the source of truth in the markup and is captured at runtime.
 export const EN = {
+  "wood.intro": "Scroll to follow the cup and see how the tissue beneath the skin responds.",
   "wood.pressureTitle": "Under the cup",
   "wood.pressureText": "The skin indents just beneath the rim of the wooden cup.",
   "wood.fluidTitle": "From tissue to lymph",
