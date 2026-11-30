@@ -132,6 +132,7 @@ body { background: var(--paper); }
 .results .section-head .text-link { margin-top: 24px; }
 .results__minimal { display: block; min-width: 0; width: 100%; max-width: 560px; justify-self: end; }
 .results-gallery__image { border: 1px solid #d5c4aa; border-radius: 12px; background: #fffbf5; }
+.results-gallery { container: resultados / inline-size; }
 .results-gallery__controls { border-color: #d5c4aa; }
 .results-gallery__nav:disabled { opacity: .7; }
 .results-gallery__dots button { width: clamp(33px, 10.6vw, 46px); }
@@ -139,11 +140,17 @@ body { background: var(--paper); }
   box-sizing: border-box;
   width: clamp(27px, 8vw, 34px); height: auto; aspect-ratio: 1;
   border: 1px solid var(--edge); border-radius: 6px;
-  background: var(--paper) url("/img/resultados-miniaturas.webp") var(--crop, 0%) center / 400% 100% no-repeat;
+  background: var(--paper) url("/img/resultados-miniaturas-cinco.webp") var(--crop, 0%) center / 500% 100% no-repeat;
 }
-.results-gallery__dots [aria-describedby="result-caption-abdomen"] { --crop: 33.3333%; }
-.results-gallery__dots [aria-describedby="result-caption-comparativa"] { --crop: 66.6667%; }
-.results-gallery__dots [aria-describedby="result-caption-drenaje"] { --crop: 100%; }
+.results-gallery__dots [aria-describedby="result-caption-comparativa"] { --crop: 25%; }
+.results-gallery__dots [aria-describedby="result-caption-metalterapia"] { --crop: 50%; }
+.results-gallery__dots [aria-describedby="result-caption-lateral"] { --crop: 75%; }
+.results-gallery__dots [aria-describedby="result-caption-frontal"] { --crop: 100%; }
+@container resultados (max-width: 392px) {
+  .results-gallery__controls { flex-wrap: wrap; }
+  .results-gallery__dots { order: -1; flex-basis: 100%; justify-content: center; }
+  .results-gallery__dots button { width: 44px; }
+}
 .results-gallery__dots button[aria-current="true"]::before {
   outline: 2px solid var(--gold); outline-offset: 2px;
 }

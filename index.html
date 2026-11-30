@@ -1082,32 +1082,36 @@
             <div class="results-gallery" role="region" aria-label="Galería de resultados" aria-roledescription="carrusel">
               <p class="results-gallery__hint" id="results-gallery-hint" data-i18n="res.swipe">Desliza para ver más resultados</p>
               <div class="results-gallery__track" id="results-gallery-track" tabindex="0" aria-describedby="results-gallery-hint">
-                <figure class="results-gallery__slide" role="group" aria-roledescription="diapositiva" aria-label="1 de 4">
+                <figure class="results-gallery__slide" role="group" aria-roledescription="diapositiva" aria-label="1 de 5">
                   <div class="results-gallery__image">
                     <img src="/img/resultados-corporal-abdomen.webp" srcset="/img/resultados-corporal-abdomen-640.webp 640w, /img/resultados-corporal-abdomen.webp 1279w" sizes="auto, (max-width: 760px) 90vw, 560px" alt="Comparativa de abdomen y vista lateral de un tratamiento corporal" data-i18n-alt="res.gallery2Alt" width="1279" height="1230" loading="lazy" decoding="async" />
                   </div>
                   <figcaption id="result-caption-abdomen" data-i18n="res.gallery2">Cuidado corporal · abdomen</figcaption>
                 </figure>
-                <figure class="results-gallery__slide" role="group" aria-roledescription="diapositiva" aria-label="2 de 4">
+                <figure class="results-gallery__slide" role="group" aria-roledescription="diapositiva" aria-label="2 de 5">
                   <div class="results-gallery__image">
                     <img src="/img/resultados-abdomen-antes-despues.webp" srcset="/img/resultados-abdomen-antes-despues-640.webp 640w, /img/resultados-abdomen-antes-despues.webp 1206w" sizes="auto, (max-width: 760px) 90vw, 560px" alt="Abdomen antes y después en una comparativa vertical" data-i18n-alt="res.gallery3Alt" width="1206" height="1503" loading="lazy" decoding="async" />
                   </div>
                   <figcaption id="result-caption-comparativa" data-i18n="res.gallery3">Abdomen · antes y después</figcaption>
                 </figure>
-                <figure class="results-gallery__slide" role="group" aria-roledescription="diapositiva" aria-label="3 de 4">
-                  <div class="results-gallery__image results-gallery__pair">
-                    <div>
-                      <img src="/img/drenaje-antes.webp" srcset="/img/drenaje-antes-360.webp 360w, /img/drenaje-antes.webp 800w" sizes="auto, (max-width: 760px) 45vw, 278px" alt="Abdomen antes del drenaje linfático" data-i18n-alt="res.drainageBeforeAlt" width="800" height="1067" loading="lazy" decoding="async" />
-                      <span data-i18n="res.before">Antes</span>
-                    </div>
-                    <div>
-                      <img src="/img/drenaje-despues.webp" srcset="/img/drenaje-despues-360.webp 360w, /img/drenaje-despues.webp 800w" sizes="auto, (max-width: 760px) 45vw, 278px" alt="Abdomen después del drenaje linfático" data-i18n-alt="res.drainageAfterAlt" width="800" height="1067" loading="lazy" decoding="async" />
-                      <span data-i18n="res.after">Después</span>
+                <figure class="results-gallery__slide" role="group" aria-roledescription="diapositiva" aria-label="3 de 5">
+                  <div class="results-gallery__image">
+                    <img src="/img/resultados-metalterapia-abdomen.webp" srcset="/img/resultados-metalterapia-abdomen-640.webp 640w, /img/resultados-metalterapia-abdomen.webp 1440w" sizes="auto, (max-width: 760px) 90vw, 560px" alt="Abdomen antes de la metalterapia a la izquierda y después a la derecha" data-i18n-alt="res.metalPairAlt" width="1440" height="890" loading="lazy" decoding="async" />
+                  </div>
+                  <figcaption id="result-caption-metalterapia" data-i18n="res.metalPair">Metalterapia · antes y después</figcaption>
+                </figure>
+                <figure class="results-gallery__slide" role="group" aria-roledescription="diapositiva" aria-label="4 de 5">
+                  <div class="results-gallery__image results-gallery__image--paired">
+                    <div class="results-gallery__comparison">
+                      <img src="/img/resultados-corporal-lateral.webp" srcset="/img/resultados-corporal-lateral-640.webp 640w, /img/resultados-corporal-lateral.webp 1440w" sizes="auto, (max-width: 760px) 90vw, 560px" alt="Abdomen de perfil antes de la sesión a la izquierda y después a la derecha" data-i18n-alt="res.sidePairAlt" width="1440" height="827" loading="lazy" decoding="async" />
+                      <div class="results-gallery__labels" aria-hidden="true">
+                        <span data-i18n="res.before">Antes</span><span data-i18n="res.after">Después</span>
+                      </div>
                     </div>
                   </div>
-                  <figcaption id="result-caption-drenaje" data-i18n="res.f4">Drenaje linfático manual · antes y después</figcaption>
+                  <figcaption id="result-caption-lateral" data-i18n="res.sidePair">Abdomen · antes y después de perfil</figcaption>
                 </figure>
-                <figure class="results-gallery__slide" role="group" aria-roledescription="diapositiva" aria-label="4 de 4">
+                <figure class="results-gallery__slide" role="group" aria-roledescription="diapositiva" aria-label="5 de 5">
                   <div class="results-gallery__image">
                     <img src="/img/resultados-corporal-frontal.webp" srcset="/img/resultados-corporal-frontal-640.webp 640w, /img/resultados-corporal-frontal.webp 1312w" sizes="auto, (max-width: 760px) 90vw, 560px" alt="Comparativa del contorno corporal en vista frontal" data-i18n-alt="res.gallery1Alt" width="1312" height="1199" loading="lazy" decoding="async" />
                   </div>
@@ -1117,14 +1121,15 @@
               <div class="results-gallery__controls" hidden>
                 <button class="results-gallery__nav" type="button" data-results-prev aria-controls="results-gallery-track" disabled><span data-i18n="res.previous">Anterior</span></button>
                 <div class="results-gallery__dots" role="group" aria-label="Seleccionar imagen">
-                  <button type="button" data-results-index="0" aria-describedby="result-caption-abdomen" aria-controls="results-gallery-track" aria-label="Ver imagen 1 de 4" aria-current="true"></button>
-                  <button type="button" data-results-index="1" aria-describedby="result-caption-comparativa" aria-controls="results-gallery-track" aria-label="Ver imagen 2 de 4"></button>
-                  <button type="button" data-results-index="2" aria-describedby="result-caption-drenaje" aria-controls="results-gallery-track" aria-label="Ver imagen 3 de 4"></button>
-                  <button type="button" data-results-index="3" aria-describedby="result-caption-frontal" aria-controls="results-gallery-track" aria-label="Ver imagen 4 de 4"></button>
+                  <button type="button" data-results-index="0" aria-describedby="result-caption-abdomen" aria-controls="results-gallery-track" aria-label="Ver imagen 1 de 5" aria-current="true"></button>
+                  <button type="button" data-results-index="1" aria-describedby="result-caption-comparativa" aria-controls="results-gallery-track" aria-label="Ver imagen 2 de 5"></button>
+                  <button type="button" data-results-index="2" aria-describedby="result-caption-metalterapia" aria-controls="results-gallery-track" aria-label="Ver imagen 3 de 5"></button>
+                  <button type="button" data-results-index="3" aria-describedby="result-caption-lateral" aria-controls="results-gallery-track" aria-label="Ver imagen 4 de 5"></button>
+                  <button type="button" data-results-index="4" aria-describedby="result-caption-frontal" aria-controls="results-gallery-track" aria-label="Ver imagen 5 de 5"></button>
                 </div>
                 <button class="results-gallery__nav" type="button" data-results-next aria-controls="results-gallery-track"><span data-i18n="res.next">Siguiente</span></button>
               </div>
-              <p class="results-gallery__count" aria-live="polite" aria-atomic="true" hidden>1 / 4</p>
+              <p class="results-gallery__count" aria-live="polite" aria-atomic="true" hidden>1 / 5</p>
             </div>
           </div>
 
