@@ -140,9 +140,9 @@ body { background: var(--paper); }
   border: 1px solid var(--edge); border-radius: 6px;
   background: var(--paper) url("/img/resultados-miniaturas.webp") var(--crop, 0%) center / 400% 100% no-repeat;
 }
-.results-gallery__dots button:nth-child(2) { --crop: 33.3333%; }
-.results-gallery__dots button:nth-child(3) { --crop: 66.6667%; }
-.results-gallery__dots button:nth-child(4) { --crop: 100%; }
+.results-gallery__dots [aria-describedby="result-caption-abdomen"] { --crop: 33.3333%; }
+.results-gallery__dots [aria-describedby="result-caption-comparativa"] { --crop: 66.6667%; }
+.results-gallery__dots [aria-describedby="result-caption-drenaje"] { --crop: 100%; }
 .results-gallery__dots button[aria-current="true"]::before {
   outline: 2px solid var(--gold); outline-offset: 2px;
 }
