@@ -13,15 +13,25 @@ export function initSiteMotion() {
   const sections = [...document.querySelectorAll("#servicios, #maria, #resultados, #gift-cards, #faq")];
   const links = [...document.querySelectorAll(".nav__links a, .menu__links a")];
   let frame = 0;
+  let positions = [];
+  let layoutChanged = true;
   function updateNavigation() {
     frame = 0;
     if (!nav) return;
-    const offset = nav.getBoundingClientRect().height + 100;
+    const y = window.scrollY;
+    if (layoutChanged) {
+      const offset = nav.offsetHeight + 100;
+      positions = sections.map(section => ({
+        id: section.id,
+        start: section.getBoundingClientRect().top + y - offset,
+      }));
+      layoutChanged = false;
+    }
     let current = null;
-    sections.forEach((section) => {
-      if (section.getBoundingClientRect().top <= offset) current = section.id;
-    });
-    nav.classList.toggle("is-scrolled", window.scrollY > 20);
+    for (const section of positions) {
+      if (y >= section.start) current = section.id;
+    }
+    nav.classList.toggle("is-scrolled", y > 20);
     if (activeSection === current) return;
     activeSection = current;
     links.forEach((link) => {
@@ -33,7 +43,14 @@ export function initSiteMotion() {
     if (!frame) frame = requestAnimationFrame(updateNavigation);
   };
   window.addEventListener("scroll", queueNavigation, { passive: true });
-  window.addEventListener("resize", queueNavigation);
+  function invalidateLayout() {
+    layoutChanged = true;
+    queueNavigation();
+  }
+  // Opening a service list or an FAQ can move every following anchor.
+  const layoutObserver = new ResizeObserver(invalidateLayout);
+  document.querySelectorAll("#nav, #top > section").forEach(element => layoutObserver.observe(element));
+  window.addEventListener("resize", invalidateLayout);
   updateNavigation();
 
   function animate(element, frames, options = {}) {
@@ -48,9 +65,14 @@ export function initSiteMotion() {
   }
 
   function reveal(element, delay = 0) {
-    return animate(element, [
-      { opacity: .78 }, { opacity: 1 },
-    ], { delay, fill: "backwards" });
+    animate(element, [
+      { opacity: .76, translate: "0 12px" },
+      { opacity: 1, translate: "0 0" },
+    ], { duration: 580, delay, fill: "backwards" });
+    animate(element.querySelector(".eyebrow .line, .hero__eyebrow .line"), [
+      { transform: "scaleX(.18)", transformOrigin: "left" },
+      { transform: "scaleX(1)", transformOrigin: "left" },
+    ], { duration: 720, delay, fill: "backwards" });
   }
 
   function observe() {
@@ -58,15 +80,22 @@ export function initSiteMotion() {
     stopCard = attachGiftCardMotion(document.querySelector(".gift-card-stage"));
     if (!("IntersectionObserver" in window)) return;
     observer = new IntersectionObserver((entries) => {
+      let previous;
+      let delay = 0;
       entries.forEach((entry) => {
         if (!entry.isIntersecting || seen.has(entry.target)) return;
         seen.add(entry.target);
         observer.unobserve(entry.target);
-        if (entry.boundingClientRect.top >= window.innerHeight) reveal(entry.target);
+        if (entry.boundingClientRect.top < 0) return;
+        const sameRow = previous && entry.target.parentElement === previous.target.parentElement
+          && Math.abs(entry.boundingClientRect.top - previous.boundingClientRect.top) < 2;
+        delay = sameRow ? Math.min(delay + 55, 165) : 0;
+        reveal(entry.target, delay);
+        previous = entry;
       });
-    }, { rootMargin: "0px 0px 80px 0px" });
+    }, { rootMargin: "0px 0px -5% 0px" });
     document.querySelectorAll(
-      ".section-head, .category-choice, .about__media, .about__text, .step, .faq__head",
+      ".section-head, .category-choice, .panel .card, .about__media, .about__text, .ritual__head, .step, .results__minimal, .gifts__intro > h2, .faq__head, .book .title-xxl",
     ).forEach((element) => observer.observe(element));
   }
 
@@ -77,9 +106,6 @@ export function initSiteMotion() {
     animate(document.querySelector(".hero__photo-img"), [
       { opacity: .8 }, { opacity: 1 },
     ], { duration: 1000 });
-    document.querySelectorAll(".hero__line-art path").forEach((path, index) =>
-      animate(path, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }],
-        { duration: 1500, delay: index * 100, easing: "ease-out" }));
     observe();
   }
   preference.addEventListener("change", () => {
@@ -99,10 +125,9 @@ export function initSiteMotion() {
     disposed = true;
   });
   window.addEventListener("pageshow", (event) => {
-    if (event.persisted) { disposed = false; observe(); queueNavigation(); }
+    if (event.persisted) { disposed = false; observe(); invalidateLayout(); }
   });
   return {
-    reveal,
     modal(element) {
       animate(element, [{ opacity: .4, translate: "0 14px" }, { opacity: 1, translate: "0 0" }],
         { duration: 350 });

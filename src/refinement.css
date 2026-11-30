@@ -55,7 +55,8 @@ body { background: var(--paper); }
 .care-mark > span { display: inline-block; width: 1px; height: 32px; margin: 0 6px; background: #ad8957; font-size: 0; }
 .hero__photo { position: relative; isolation: isolate; grid-column: 2; grid-row: 1; justify-self: end; width: 100%; max-width: 460px; margin: 0 14px 0 0; }
 .hero__photo::before { content: ""; position: absolute; z-index: -1; inset: 14px -14px 22px 14px; border: 1px solid #c7ad86; border-radius: 105px 12px 12px 12px; }
-.hero__photo-img { width: 100%; height: clamp(480px, 42vw, 590px); object-fit: cover; object-position: 50% 12%; border: 0; border-radius: 96px 10px 10px 10px; }
+.hero__portrait { overflow: hidden; border-radius: 96px 10px 10px 10px; }
+.hero__photo-img { width: 100%; height: clamp(480px, 42vw, 590px); object-fit: cover; object-position: 50% 12%; border: 0; }
 .hero__photo-note { display: flex; justify-content: space-between; gap: 12px; margin-top: 17px; font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
 .hero__line-art { position: absolute; left: -55px; bottom: 65px; z-index: -1; width: 70px; height: 185px; overflow: visible; color: #b49770; }
 .hero__line-art path { stroke: currentColor; stroke-width: .8; stroke-dasharray: 1; }
@@ -259,7 +260,8 @@ body { background: var(--paper); }
   .hero__actions .btn--gold { font-size: 12px; min-height: 54px; }
   .hero__care { margin-top: 26px; font-size: 11px; }
   .hero__photo { order: 1; max-width: none; margin: 8px 10px 0 0; width: calc(100% - 10px); }
-  .hero__photo-img { height: 480px; object-position: 50% 12%; border-top-left-radius: 86px; }
+  .hero__portrait { border-top-left-radius: 86px; }
+  .hero__photo-img { height: 480px; }
   .hero__photo::before { inset: 10px -10px 22px 10px; border-top-left-radius: 96px; }
   .hero__photo-note { margin-top: 15px; font-size: 8px; }
   .hero__line-art { left: -16px; width: 46px; height: 130px; bottom: 70px; opacity: .7; }
@@ -350,7 +352,7 @@ body { background: var(--paper); }
 :where(button):disabled { cursor: not-allowed; opacity: .6; transform: none; }
 .hero__photo { margin-right: 0; width: 100%; }
 .hero__photo::before { display: none; }
-.hero__photo-img { display: block; border: 1px solid var(--edge); box-shadow: 0 20px 45px #3a29141a; }
+.hero__portrait { box-shadow: 0 20px 45px #3a29141a; outline: 1px solid var(--edge); outline-offset: -1px; }
 .hero__line-art { display: none; }
 .hero__actions .btn--gold { min-height: 58px; font-size: 13px; padding-inline: 24px; }
 .hero__actions .text-link { font-size: 13px; }
@@ -467,3 +469,37 @@ html:has(#black-friday-offer[open]) { overflow: hidden; }
 }
 [data-service-price] del { font-size: .85em; font-weight: 400; color: #6a6057; }
 [data-service-price] b { white-space: nowrap; }
+
+/* The portrait moves within its printed frame as the opening leaves the screen. */
+@keyframes portrait-closeup {
+  from { transform: scale(1); }
+  to { transform: scale(1.065); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .ritual__track { position: relative; view-timeline-name: --ritual; }
+    .ritual__track::before {
+      content: "";
+      position: absolute;
+      inset: -1px 0 auto;
+      height: 1px;
+      pointer-events: none;
+      background: linear-gradient(90deg, var(--gold), #c7ad86);
+      transform-origin: left;
+      animation: ritual-rule linear both;
+      animation-timeline: --ritual;
+      animation-range: entry 10% cover 55%;
+    }
+    .hero__portrait { view-timeline-name: --portrait; }
+    .hero__photo-img {
+      transform-origin: 50% 24%;
+      animation: portrait-closeup linear both;
+      animation-timeline: --portrait;
+      animation-range: contain 0% exit 100%;
+    }
+  }
+}
+@keyframes ritual-rule {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}

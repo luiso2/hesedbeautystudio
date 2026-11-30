@@ -131,3 +131,26 @@ body:has(.wood-journey.is-joining:not(.still)):not(.menu-open) .nav:focus-within
   opacity: 1;
   pointer-events: auto;
 }
+
+/* A stable film frame keeps the edit aligned while mobile browser bars retract. */
+@media (pointer: coarse) {
+  .wood-journey:not(.still) figure { height: 100lvh; }
+  .wood-notes { bottom: calc(100lvh - 100dvh); }
+}
+@media (scripting: none) and (pointer: coarse) {
+  .wood-journey:not(.still) figure { height: auto; }
+}
+.wood-progress {
+  display: none;
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: linear-gradient(90deg, #a98556, #ead7af);
+  transform: scaleX(0);
+  transform-origin: left;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .has-frame .wood-progress { display: block; }
+  .wood-journey .is-leaving .wood-progress { opacity: 0; transition: opacity .32s ease; }
+}

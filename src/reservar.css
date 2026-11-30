@@ -349,3 +349,14 @@
 .booking-terms .booking-consent { min-height: 44px; align-items: center; margin-top: 10px; color: #332a20; cursor: pointer; }
 .booking-terms__package { margin-top: 16px; padding-top: 18px; border-top: 1px solid #d7c9b5; }
 .booking-terms__services { font-weight: 600; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .booking-step:not([hidden]) > :is(h2, .booking-step__lead),
+  .service-picker[open] .service-picker__head {
+    animation: booking-entry .32s cubic-bezier(.22, 1, .36, 1) both;
+  }
+}
+@keyframes booking-entry {
+  from { opacity: .78; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}

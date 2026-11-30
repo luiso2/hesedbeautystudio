@@ -187,17 +187,19 @@
             <path d="M87 2C5 38 94 105 28 151C-22 187 22 229 73 258" pathLength="1" />
             <path d="M99 1C17 38 106 105 40 151C-10 187 34 229 85 258" pathLength="1" />
           </svg>
-          <img
-            class="hero__photo-img"
-            src="/img/maria-hesed-portrait.webp"
-            srcset="/img/maria-hesed-portrait-560.webp 560w, /img/maria-hesed-portrait.webp 945w"
-            sizes="(max-width: 510px) calc(100vw - 48px), 460px"
-            alt="María Hesed en su estudio, con un instrumento de maderoterapia"
-            width="945"
-            height="1665"
-            fetchpriority="high"
-            decoding="async"
-          />
+          <div class="hero__portrait">
+            <img
+              class="hero__photo-img"
+              src="/img/maria-hesed-portrait.webp"
+              srcset="/img/maria-hesed-portrait-560.webp 560w, /img/maria-hesed-portrait.webp 945w"
+              sizes="(max-width: 510px) calc(100vw - 48px), 460px"
+              alt="María Hesed en su estudio, con un instrumento de maderoterapia"
+              width="945"
+              height="1665"
+              fetchpriority="high"
+              decoding="async"
+            />
+          </div>
           <div class="hero__photo-note"><span>María Hesed</span><span>West Miami, FL</span></div>
         </div>
         <div class="hero__foot">
@@ -220,6 +222,7 @@
             <source media="(min-width: 761px) and (min-aspect-ratio: 43/20) and (any-pointer: fine)" srcset="/img/madera-luz-inicio-pano.webp">
             <img src="/img/madera-luz-inicio-h.webp" alt="" loading="lazy" decoding="async">
           </picture>
+          <span class="wood-progress" aria-hidden="true"></span>
           <svg class="wood-pointer" aria-hidden="true" focusable="false">
             <path class="wood-leader"></path>
             <g class="wood-focus"><circle class="wood-focus-ring" r="11"></circle><circle class="wood-focus-dot" r="3"></circle></g>

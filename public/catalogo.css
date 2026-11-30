@@ -167,3 +167,19 @@ footer {
 .guide { max-width: 72ch; margin: clamp(40px, 6vw, 80px) auto; }
 .guide p, article p:not(.price) { color: #605548; }
 footer { flex-wrap: wrap; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .book { transition: transform .18s ease, box-shadow .18s ease; }
+  .book:active { transform: translateY(2px); box-shadow: 0 1px #17130f; }
+  @supports (animation-timeline: view()) {
+    .services article, .guide {
+      animation: treatment-entry linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 55%;
+    }
+  }
+}
+@keyframes treatment-entry {
+  from { opacity: .78; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}

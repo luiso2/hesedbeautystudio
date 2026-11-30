@@ -30,6 +30,7 @@ export function initWoodTherapyScroll(chapter) {
   const navigation = document.querySelector("#nav");
   let finale = null;
   let catalogOrigin = null;
+  let joinTime = catalogStart;
   let released = false;
   let previousY = window.scrollY;
   let nearby = false;
@@ -37,6 +38,7 @@ export function initWoodTherapyScroll(chapter) {
   let lastStep = 0;
   let finishRequested = false;
 
+  const progressLine = chapter.querySelector(".wood-progress");
   const notes = [...chapter.querySelectorAll("[data-anatomy]")];
   const pointer = chapter.querySelector(".wood-pointer");
   const focus = pointer.querySelector(".wood-focus");
@@ -45,6 +47,7 @@ export function initWoodTherapyScroll(chapter) {
   let activeCue = -1;
 
   function annotate(time) {
+    progressLine.style.transform = `scaleX(${Math.min(1, time / catalogEnd)})`;
     const next = anatomyCues.findIndex(cue => cue.start > time);
     const index = next === -1 ? anatomyCues.length - 1 : next - 1;
     const cue = anatomyCues[index];
@@ -112,6 +115,7 @@ export function initWoodTherapyScroll(chapter) {
   function startFinale() {
     const run = { startY: window.scrollY, start: performance.now(), manual: false };
     catalogOrigin = run.startY;
+    joinTime = catalogStart;
     finale = run;
     video.currentTime = finalCue;
     video.play().catch(() => {
@@ -199,7 +203,11 @@ export function initWoodTherapyScroll(chapter) {
           document.querySelector("dialog[open], .svc-modal.is-open, .menu-open")) stopFinale();
       else { advanceFinale(); return; }
     }
-    if (target < finalCue - .1) { released = false; catalogOrigin = null; }
+    if (target < finalCue - .1) {
+      released = false;
+      catalogOrigin = null;
+      joinTime = catalogStart;
+    }
     if (released && bounds.bottom <= 1) return;
     if (!released && !reverse && (forward || finishRequested) && target >= finalCue && bounds.bottom > 1 &&
         !document.hidden && !document.querySelector("dialog[open], .svc-modal.is-open, .menu-open")) {
@@ -212,13 +220,13 @@ export function initWoodTherapyScroll(chapter) {
       target = finalCue;
     } else finishRequested = false;
     // Retrace the same eased reveal on the way back from the catalog.
-    if (chapter.classList.contains("is-joining") && (released || reverse) && target >= finalCue) {
+    if ((catalogOrigin !== null || chapter.classList.contains("is-joining")) && (released || reverse) && target >= finalCue) {
       const goal = y + bounds.bottom;
       const origin = catalogOrigin ?? y + bounds.top + travel * (scrollPosition(finalCue) - scrollPosition(introEnd)) / scrubDistance;
-      if (y > origin && goal > origin) {
+      if (y >= origin && goal > origin) {
         const fraction = Math.min(1, (y - origin) / (goal - origin));
         const timeFraction = .5 - Math.sin(Math.asin(1 - 2 * fraction) / 3);
-        target = catalogStart + timeFraction * (catalogEnd - catalogStart);
+        target = joinTime + timeFraction * (catalogEnd - joinTime);
         released = true;
       }
     }
@@ -282,12 +290,20 @@ export function initWoodTherapyScroll(chapter) {
     schedule();
   });
   // A visitor can take control again at any point during the automatic exit.
-  chapter.addEventListener("wheel", event => {
-    if (event.deltaY < 0) stopFinale();
-  }, { passive: true });
-  chapter.addEventListener("touchstart", stopFinale, { passive: true });
-  addEventListener("keydown", event => {
-    if (["ArrowUp", "PageUp", "Home"].includes(event.key)) stopFinale();
+  function resumeManualScroll() {
+    if (!finale) return;
+    // Resume from the visible frame, even if the visitor touches the screen
+    // during the final stroke, before the catalog starts covering the film.
+    catalogOrigin = window.scrollY;
+    joinTime = Math.min(catalogEnd, video.currentTime);
+    stopFinale();
+  }
+  window.addEventListener("wheel", resumeManualScroll, { passive: true });
+  window.addEventListener("touchstart", resumeManualScroll, { passive: true });
+  window.addEventListener("keydown", event => {
+    if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " ", "Tab"].includes(event.key)) {
+      resumeManualScroll();
+    }
   });
   addEventListener("pagehide", stopFinale);
   video.addEventListener("seeked", schedule);
