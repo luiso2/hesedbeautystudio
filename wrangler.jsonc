@@ -2,6 +2,9 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "hesedbeautystudio",
   "compatibility_date": "2026-09-17",
+  "compatibility_flags": ["nodejs_compat"],
+  "triggers": { "crons": ["*/10 * * * *"] },
+  "ratelimits": [{ "name": "LOYALTY_ENROLL_LIMIT", "namespace_id": "1006", "simple": { "limit": 30, "period": 60 } }],
   "main": "src/worker.js",
   "dev": { "host": "localhost" },
   "observability": {

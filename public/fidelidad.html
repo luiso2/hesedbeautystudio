@@ -1,28 +1,71 @@
 <!doctype html>
 <html lang="es">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#faf5ed">
-  <title>Tarjeta de fidelidad · María Hesed</title>
-  <link rel="stylesheet" href="/studio-fonts.css">
-  <style>
-    * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100svh; display: grid; place-items: center; padding: 24px; background: #faf5ed url('/studio-light.webp') center top / cover; color: #241c18; font: 1rem/1.65 var(--font-body); }
-    main { width: min(100%, 31rem); padding: clamp(28px, 6vw, 54px); text-align: center; background: #fffbf5; border: 1px solid #c5b399; border-radius: 18px; }
-    img { width: 152px; max-width: 65%; height: auto; }
-    h1 { margin: 1.8rem 0 1rem; font-size: clamp(2.1rem, 7vw, 3.1rem); line-height: 1.06; font-weight: 400; }
-    p { margin: 0; }
-    a { display: inline-block; margin-top: 1.5rem; padding: .4rem; color: #573d28; text-underline-offset: .25em; }
-  </style>
-</head>
-<body>
-  <main>
-    <img src="/maria-hesed-mark.webp" alt="María Hesed Aesthetic Studio" width="990" height="571">
-    <h1>Tarjeta de fidelidad</h1>
-    <p>Estamos preparando la tarjeta para Apple Wallet y Google Wallet. Cuando María te avise, vuelve a escanear este mismo QR para guardarla.</p>
-    <a href="/">Visitar el estudio</a>
-  </main>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Mi tarjeta · María Hesed</title>
+    <link rel="icon" href="/maria-hesed-icon.png" />
+    <link rel="stylesheet" href="/studio-fonts.css" />
+    <link rel="stylesheet" href="/fidelidad.css" />
+    <script type="module" src="/fidelidad.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <a href="/" aria-label="María Hesed, inicio"
+          ><img
+            class="brand"
+            src="/maria-hesed-mark.webp"
+            width="990"
+            height="571"
+            alt="María Hesed Aesthetic Studio"
+        /></a>
+      </header>
+      <h1>Mi tarjeta de fidelidad</h1>
+      <section id="welcome" hidden>
+        <p>
+          Presenta tu tarjeta en el estudio para que María registre tus visitas.
+        </p>
+        <button id="join">Crear mi tarjeta</button>
+      </section>
+      <section id="card" hidden>
+        <div class="pass">
+          <h2>Sellos acumulados</h2>
+          <strong id="balance">0</strong>
+          <div id="dots" aria-hidden="true"></div>
+          <p id="reward"></p>
+          <p id="ready" hidden></p>
+          <div class="scan">
+            <img
+              id="qr"
+              width="170"
+              height="170"
+              alt="Código QR para registrar tu visita en el estudio"
+            /><code id="code"></code>
+          </div>
+        </div>
+        <p id="rules"></p>
+        <div class="wallet">
+          <a class="button" id="apple" href="/api/loyalty/apple" hidden
+            >Agregar a Apple Wallet</a
+          ><a class="button" id="google" href="/api/loyalty/google" hidden
+            >Agregar a Google Wallet</a
+          >
+        </div>
+        <p class="small" id="native"></p>
+        <button class="secondary" id="backup" hidden>
+          Guardar enlace de mi tarjeta</button
+        ><input
+          id="recovery"
+          aria-label="Enlace privado a mi tarjeta"
+          readonly
+          hidden
+        />
+      </section>
+      <p id="status" role="status">Abriendo tu tarjeta…</p>
+      <noscript>Activa JavaScript para abrir tu tarjeta.</noscript>
+    </main>
+  </body>
 </html>

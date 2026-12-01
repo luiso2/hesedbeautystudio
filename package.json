@@ -16,5 +16,14 @@
     "cheerio": "^1.1.2",
     "vite": "^6.0.0",
     "wrangler": "^4.134.0"
+  },
+  "dependencies": {
+    "passkit-generator": "^3.7.0",
+    "qrcode-generator": "^2.0.4"
+  },
+  "overrides": {
+    "passkit-generator": {
+      "joi": "17.13.9"
+    }
   }
 }

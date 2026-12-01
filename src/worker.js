@@ -1,3 +1,4 @@
+import { loyaltyRoute, flushLoyalty } from "./loyalty.js";
 import { campaignLabel, discountPercent } from './promotion.js';
 import { serveCatalog } from './catalog-promotion.js';
 import catalog from "./booking-catalog.json" with { type: "json" };
@@ -264,7 +265,8 @@ async function adminBookings(request, env, url) {
 }
 
 export default {
-  async fetch(request, env) {
+  async scheduled(_event, env) { await flushLoyalty(env); },
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.hostname === "www.mariahesed.com" || (url.hostname === "mariahesed.com" && url.protocol === "http:")) {
       url.protocol = "https:";
@@ -285,6 +287,10 @@ export default {
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
     if (!env.BOOKINGS_DB) return json({ error: "not_configured" }, 503);
     try {
+      if (url.pathname.startsWith("/api/loyalty/") || url.pathname.startsWith("/api/admin/loyalty/")) {
+        try { return await loyaltyRoute(request, env, ctx, {readBody, authorized, json}); }
+        catch { console.error("loyalty_request_failed"); return json({error: "unavailable"}, 503); }
+      }
       if (url.pathname === "/api/admin/session" && request.method === "GET") {
         return authorized(request, env.BOOKING_ADMIN_TOKEN)
           ? json({ authenticated: true })

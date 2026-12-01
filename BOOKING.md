@@ -28,3 +28,13 @@ Después de aplicar `0004_google_review_link.sql`, abre el panel de reservas y p
 La API de reservas comprueba la aceptación de la política vigente antes de generar el enlace de pago. Un paquete de seis o más masajes requiere una aceptación adicional. El panel de María muestra el texto aceptado, la versión, el idioma, el nombre, la fecha y los paquetes a los que se aplica. Las reservas anteriores a la migración `0005_booking_terms.sql` conservan su historial original.
 
 El catálogo indica los tratamientos que ofrecen paquetes mediante `offersMassagePackage`. El paquete se cotiza personalmente y usa un enlace de depósito en modo reserva. El depósito es de US$40 por servicio seleccionado. Las condiciones están en `src/booking-terms.js`. Cuando cambie su contenido, actualiza también `TERMS_VERSION`.
+
+## Fidelidad y Wallet
+
+El QR del estudio abre `/fidelidad`. Cada clienta conserva su tarjeta en el navegador y puede copiar un enlace privado de recuperación. El QR de su tarjeta muestra al personal el número de socia y abre `/admin-fidelidad`. La autorización del panel de reservas permite registrar visitas, publicar las condiciones del premio y canjearlo. Los canjes y las visitas quedan registrados en D1. La migración es `0006_loyalty.sql`.
+
+Para emitir pases con la cuenta de la agencia:
+
+- **Google Wallet**. Habilitar la API de Google Wallet, dar acceso de desarrollador a la cuenta de servicio en el emisor y obtener permiso de publicación. El comando `node scripts/create-google-loyalty-class.mjs ISSUER_ID /ruta/privada/cuenta.json` crea o recupera la clase de María con su logo. Configurar los secretos del Worker `GOOGLE_WALLET_SERVICE_ACCOUNT` (el JSON) y `GOOGLE_WALLET_CLASS_ID` (el ID mostrado) una vez aprobados el emisor y la clase.
+- **Apple Wallet**. Registrar en el equipo de la agencia un Pass Type ID para María y emitir su certificado a partir de la solicitud de firma. El secreto `APPLE_WALLET_SIGNING` es un JSON con `passTypeId`, `teamId`, `cert`, `key` y `wwdr`; los últimos tres son PEM. Para las actualizaciones, cargar el certificado de pase y su clave al almacén mTLS de Cloudflare y asociarlo en Wrangler con `mtls_certificates`, `binding: APPLE_WALLET_PUSH` y el ID del certificado. La tarjeta emplea un token individual para que Wallet solicite las actualizaciones.
+- La página habilita cada botón cuando están configurados sus datos. Verificar con un iPhone y una cuenta de Google Wallet de producción antes de anunciar el guardado nativo. Cada cambio de saldo programa la actualización correspondiente y la tarea periódica reintenta la entrega. Las claves del emisor deben permanecer en el almacén de secretos.

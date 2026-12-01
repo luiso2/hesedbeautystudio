@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Fidelidad del estudio · María Hesed</title>
+    <link rel="stylesheet" href="/studio-fonts.css" />
+    <link rel="stylesheet" href="/fidelidad.css" />
+    <script type="module" src="/admin-fidelidad.js"></script>
+  </head>
+  <body>
+    <main>
+      <header><a href="/admin-reservas">Volver a reservas</a></header>
+      <h1>Fidelidad del estudio</h1>
+      <form id="login">
+        <label
+          >Clave del panel de reservas<input
+            id="key"
+            type="password"
+            autocomplete="current-password"
+            required /></label
+        ><button>Entrar</button>
+      </form>
+      <section id="staff" hidden>
+        <form id="find">
+          <h2>Registrar una visita</h2>
+          <p>
+            Escanea el QR de la clienta con la cámara del teléfono o escribe su
+            número de tarjeta.
+          </p>
+          <label
+            >Número de tarjeta<input
+              id="number"
+              placeholder="MH-…"
+              autocapitalize="characters"
+              required /></label
+          ><button>Buscar tarjeta</button>
+        </form>
+        <section id="card" class="panel" hidden>
+          <h2 id="summary"></h2>
+          <p id="detail"></p>
+          <div class="actions">
+            <button id="stamp">Registrar un sello</button
+            ><button id="redeem" class="secondary" hidden>
+              Canjear premio
+            </button>
+          </div>
+        </section>
+        <form id="configure" hidden>
+          <h2>Definir el premio</h2>
+          <p>
+            Los sellos ya registrados cuentan para esta meta. Una vez publicada,
+            esta regla se aplica a las tarjetas del estudio.
+          </p>
+          <label
+            >Sellos para obtener el premio<input
+              id="goal"
+              type="number"
+              min="2"
+              max="50"
+              required /></label
+          ><label>Premio<input id="reward" maxlength="180" required /></label
+          ><label
+            >Qué visitas reciben un sello<input
+              id="rule"
+              maxlength="180"
+              required /></label
+          ><button>Publicar premio</button>
+        </form>
+        <p id="policy"></p>
+        <button id="logout" class="secondary">Cerrar sesión</button>
+      </section>
+      <p id="status" role="status"></p>
+    </main>
+  </body>
+</html>
