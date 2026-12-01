@@ -271,6 +271,13 @@ export default {
       url.host = "mariahesed.com";
       return Response.redirect(url.href, 308);
     }
+    if (["/fidelidad", "/fidelidad/"].includes(url.pathname) && ["GET", "HEAD"].includes(request.method)) {
+      // The printed QR stays valid when the issuer changes its enrollment URL.
+      const enrollment = URL.parse(env.LOYALTY_ENROLLMENT_URL);
+      if (enrollment?.protocol === "https:" && enrollment.origin !== url.origin) {
+        return new Response(null, { status: 302, headers: { Location: enrollment.href, "Cache-Control": "no-store" } });
+      }
+    }
     if (["/", "/en/", "/index", "/index.html"].includes(url.pathname) || url.pathname.startsWith("/tratamientos/") || url.pathname.startsWith("/en/treatments/"))
       return serveCatalog(request, env.ASSETS);
     if (url.pathname.startsWith("/videos/"))
