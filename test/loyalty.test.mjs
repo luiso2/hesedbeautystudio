@@ -7,12 +7,23 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { generateKeyPairSync, verify, createHash } from "node:crypto";
 import { loyaltyRoute } from "../src/loyalty.js";
-import { applePass, googleWallet, scanUrl, walletOptions } from "../src/loyalty-wallet.js";
+import {
+  applePass,
+  googleWallet,
+  scanUrl,
+  walletOptions,
+} from "../src/loyalty-wallet.js";
 
 test("a Google demo issuer stays private until publishing is approved", () => {
-  const configured = { GOOGLE_WALLET_CLASS_ID: "123.test", GOOGLE_WALLET_SERVICE_ACCOUNT: "{}" };
+  const configured = {
+    GOOGLE_WALLET_CLASS_ID: "123.test",
+    GOOGLE_WALLET_SERVICE_ACCOUNT: "{}",
+  };
   assert.equal(walletOptions(configured).google, false);
-  assert.equal(walletOptions({ ...configured, GOOGLE_WALLET_PUBLISHED: "true" }).google, true);
+  assert.equal(
+    walletOptions({ ...configured, GOOGLE_WALLET_PUBLISHED: "true" }).google,
+    true,
+  );
 });
 
 function fixture() {
@@ -20,6 +31,12 @@ function fixture() {
   db.exec(
     readFileSync(
       new URL("../migrations/0006_loyalty.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  db.exec(
+    readFileSync(
+      new URL("../migrations/0007_loyalty_followups.sql", import.meta.url),
       "utf8",
     ),
   );
@@ -52,7 +69,7 @@ function fixture() {
       null,
       helpers,
     );
-  return { api };
+  return { api, db, env };
 }
 test("Private membership, retry-safe stamps and atomic reward redemption", async () => {
   const { api } = fixture(),
@@ -269,4 +286,209 @@ test("Google creates the correct loyalty object and signs the individual save li
   assert.deepEqual(JSON.parse(Buffer.from(body, "base64url")).payload, {
     loyaltyObjects: [{ id: inserted.id }],
   });
+});
+
+test("service follow-ups use the Miami visit date, explicit consent and the live catalog", async () => {
+  const { visitPlan, serviceMenu, miamiDay } =
+    await import("../src/loyalty-followups.js");
+  const catalog = JSON.parse(
+    readFileSync(new URL("../src/booking-catalog.json", import.meta.url)),
+  );
+  assert.equal(serviceMenu.length, catalog.length);
+  assert.equal(miamiDay(new Date("2026-12-01T02:00:00Z")), "2026-11-30");
+  const b = {
+    serviceId: "facial-deep-clean",
+    followup: { consent: true, interval: "month" },
+  };
+  assert.equal(visitPlan(b, "2028-01-31").due, "2028-02-29");
+  assert.equal(
+    visitPlan(
+      { ...b, followup: { consent: true, interval: "quarter" } },
+      "2026-11-30",
+    ).due,
+    "2027-02-28",
+  );
+  assert.throws(() =>
+    visitPlan({ ...b, followup: { consent: false, interval: "month" } }),
+  );
+  for (const date of ["2026-11-29", "2027-02-29", "2030-02-28"])
+    assert.throws(() =>
+      visitPlan(
+        { ...b, followup: { consent: true, interval: "date", date } },
+        "2026-11-30",
+      ),
+    );
+  assert.throws(() => visitPlan({ serviceId: "wrong" }));
+  assert.throws(() =>
+    visitPlan({ serviceId: "masaje-relajante-sueco", optionId: "unknown" }),
+  );
+});
+
+test("completed services, supersession, wallet pass dates and private cancellation", async () => {
+  const { api, env, db } = fixture(),
+    auth = { authorization: "Bearer test" };
+  const { nextFollowup } = await import("../src/loyalty-followups.js");
+  const card = await api("loyalty/session", { owner: "b".repeat(64) });
+  const cookie = card.headers.get("set-cookie").split(";")[0];
+  const { member } = await card.json(),
+    route = "admin/loyalty/" + member.code + "/visit";
+  const stamp = {
+    serviceId: "masaje-relajante-sueco",
+    optionId: "90-min",
+    requestId: crypto.randomUUID(),
+    version: 0,
+    followup: { interval: "month", consent: true },
+  };
+  assert.equal((await api(route, stamp, {})).status, 401);
+  const result = await (await api(route, stamp, auth)).json();
+  assert.match(result.visits[0].service, /90 min/);
+  assert.ok(result.visits[0].followup);
+  await api(route, stamp, auth);
+  assert.equal(
+    db.prepare("SELECT count(*) AS n FROM loyalty_events").get().n,
+    1,
+  );
+  const more = await api(
+    route,
+    {
+      ...stamp,
+      version: 1,
+      requestId: crypto.randomUUID(),
+      serviceId: "facial-detox",
+      optionId: null,
+    },
+    auth,
+  );
+  assert.equal((await more.json()).visits.length, 2);
+  await api(
+    route,
+    { ...stamp, version: 2, requestId: crypto.randomUUID(), followup: null },
+    auth,
+  );
+  const details = await (
+    await api("loyalty/followups", undefined, { cookie })
+  ).json();
+  assert.equal(details.visits.filter((v) => v.followup).length, 1);
+  const facial = details.visits.find((v) => v.followup);
+  assert.equal(
+    await nextFollowup(env.BOOKINGS_DB, member.code),
+    facial.followup,
+  );
+  const other = await api("loyalty/session", { owner: "c".repeat(64) });
+  await api(
+    "loyalty/followups/cancel",
+    { id: facial.id },
+    { cookie: other.headers.get("set-cookie").split(";")[0] },
+  );
+  assert.equal(
+    await nextFollowup(env.BOOKINGS_DB, member.code),
+    facial.followup,
+  );
+  await api("loyalty/followups/cancel", { id: facial.id }, { cookie });
+  assert.equal(await nextFollowup(env.BOOKINGS_DB, member.code), null);
+});
+
+test("due-day Web Push verifies VAPID, coalesces services, retries failures and removes expired endpoints", async (t) => {
+  const { dispatchFollowups } = await import("../src/loyalty-followups.js");
+  const { pushEndpoint } = await import("../src/loyalty-webpush.js");
+  const { api, db, env } = fixture();
+  const keys = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  env.LOYALTY_WEB_PUSH = JSON.stringify(
+    keys.privateKey.export({ format: "jwk" }),
+  );
+  const card = await api("loyalty/session", { owner: "d".repeat(64) });
+  const cookie = card.headers.get("set-cookie").split(";")[0];
+  const { member } = await card.json();
+  for (const v of [
+    "https://example.org/token",
+    "http://web.push.apple.com/x/y",
+    "https://web.push.apple.com.evil.invalid/token123",
+    "https://pass@web.push.apple.com/tokens123",
+  ])
+    assert.equal(pushEndpoint(v), null);
+  const endpoint = "https://web.push.apple.com/opaque-client-endpoint";
+  assert.equal(
+    (await api("loyalty/device", { enabled: true, endpoint }, { cookie }))
+      .status,
+    200,
+  );
+  for (const id of ["facial-detox", "facial-deep-clean"])
+    db.prepare(
+      "INSERT INTO loyalty_events(request_id,code,kind,delta,service_id,followup_on,followup_active) VALUES(?,?,'visit',1,?,'2026-12-15',1)",
+    ).run(crypto.randomUUID(), member.code, id);
+  let calls = 0,
+    status = 503;
+  t.mock.method(globalThis, "fetch", async (url, opt) => {
+    assert.equal(url, endpoint);
+    assert.equal(opt.redirect, "error");
+    const match = opt.headers.Authorization.match(/^vapid t=([^,]+), k=/);
+    const [header, body, sig] = match[1].split(".");
+    assert.equal(
+      JSON.parse(Buffer.from(body, "base64url")).aud,
+      new URL(endpoint).origin,
+    );
+    assert.ok(
+      verify(
+        "sha256",
+        Buffer.from(header + "." + body),
+        { key: keys.publicKey, dsaEncoding: "ieee-p1363" },
+        Buffer.from(sig, "base64url"),
+      ),
+    );
+    calls++;
+    return new Response(null, { status });
+  });
+  const tick = () => dispatchFollowups(env, new Date("2026-12-15T15:10:00Z"));
+  await dispatchFollowups(env, new Date("2026-12-15T03:00:00Z"));
+  assert.equal(calls, 0);
+  await tick();
+  await tick();
+  assert.equal(calls, 1);
+  status = 201;
+  db.exec("UPDATE loyalty_followup_delivery SET retry_at=0");
+  await Promise.all([tick(), tick()]);
+  await tick();
+  assert.equal(calls, 2);
+  assert.equal(
+    db.prepare("SELECT finished FROM loyalty_followup_delivery").get().finished,
+    1,
+  );
+  db.exec("UPDATE loyalty_followup_delivery SET finished=0,retry_at=0");
+  status = 410;
+  await tick();
+  assert.equal(
+    db.prepare("SELECT count(*) AS n FROM loyalty_web_devices").get().n,
+    0,
+  );
+});
+
+test("Google only notifies a saved card and reconciles a retry against its existing message", async (t) => {
+  const { googleFollowup } = await import("../src/loyalty-wallet.js");
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const env = {
+    GOOGLE_WALLET_CLASS_ID: "123.test",
+    GOOGLE_WALLET_SERVICE_ACCOUNT: JSON.stringify({
+      client_email: "issuer@example.test",
+      private_key: privateKey.export({ format: "pem", type: "pkcs8" }),
+    }),
+  };
+  const object = { hasUsers: false, messages: [] };
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    if (url.includes("oauth2.googleapis.com"))
+      return Response.json({ access_token: "mock" });
+    if (url.endsWith("/addMessage")) {
+      object.messages.push(JSON.parse(opts.body).message);
+      return Response.json({});
+    }
+    return Response.json(object);
+  });
+  const send = () => googleFollowup(env, "MH-ABCDEF012345", "2026-12-15");
+  await send();
+  assert.equal(object.messages.length, 0);
+  object.hasUsers = true;
+  await send();
+  await send();
+  assert.equal(object.messages.length, 1);
+  assert.equal(object.messages[0].messageType, "TEXT_AND_NOTIFY");
+  assert.doesNotMatch(object.messages[0].body, /facial|masaje/i);
 });

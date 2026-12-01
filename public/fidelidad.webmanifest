@@ -1,0 +1,19 @@
+{
+  "id": "/fidelidad",
+  "name": "María Hesed · Mi tarjeta",
+  "short_name": "María Hesed",
+  "lang": "es",
+  "start_url": "/fidelidad?tarjeta=1",
+  "scope": "/fidelidad",
+  "display": "standalone",
+  "background_color": "#faf5ed",
+  "theme_color": "#faf5ed",
+  "icons": [
+    { "src": "/maria-hesed-icon.png", "sizes": "512x512", "type": "image/png" },
+    {
+      "src": "/wallet/tarjeta-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
+}

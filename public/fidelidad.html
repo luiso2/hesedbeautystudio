@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="noindex,nofollow" />
     <meta name="referrer" content="no-referrer" />
+    <link rel="manifest" href="/fidelidad.webmanifest" />
+    <link rel="apple-touch-icon" href="/maria-hesed-icon.png" />
+    <meta name="theme-color" content="#faf5ed" />
+    <script type="module" src="/fidelidad-avisos.js"></script>
     <title>Mi tarjeta · María Hesed</title>
     <link rel="icon" href="/maria-hesed-icon.png" />
     <link rel="stylesheet" href="/studio-fonts.css" />
@@ -29,6 +33,16 @@
           Presenta tu tarjeta en el estudio para que María registre tus visitas.
         </p>
         <button id="join">Crear mi tarjeta</button>
+        <details>
+          <summary>Ya tengo una tarjeta</summary>
+          <label
+            >Enlace privado de mi tarjeta<input
+              id="restore-value"
+              type="url"
+              autocomplete="off"
+          /></label>
+          <button id="restore" class="secondary">Recuperar tarjeta</button>
+        </details>
       </section>
       <p class="small" id="native" role="status"></p>
       <section id="card" hidden>
@@ -55,6 +69,19 @@
           </div>
         </div>
         <p id="rules"></p>
+        <section class="panel" aria-labelledby="my-visits">
+          <h2 id="my-visits">Mis visitas y seguimientos</h2>
+          <p id="my-last" class="small"></p>
+          <ul id="my-dates"></ul>
+          <p id="push-help" class="small"></p>
+          <button
+            type="button"
+            class="secondary"
+            id="push-toggle"
+            hidden
+          ></button>
+          <p class="small" id="push-status" role="status"></p>
+        </section>
         <button class="secondary" id="backup" hidden>
           Guardar enlace de mi tarjeta</button
         ><input

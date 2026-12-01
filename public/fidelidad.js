@@ -59,7 +59,8 @@ function show(data) {
   if (deviceWallet && !wallet[deviceWallet]) {
     message = providerName[deviceWallet] + " está pendiente de activación.";
     if (ios && member) {
-      message += " Para volver a este QR en Safari, toca Compartir y luego Agregar a favoritos.";
+      message +=
+        " Para volver a este QR en Safari, toca Compartir y luego Agregar a favoritos.";
     }
   } else if (!wallet.apple && !wallet.google) {
     message =
@@ -67,6 +68,9 @@ function show(data) {
   }
   el("native").textContent = message;
   if (!member) return;
+  document.dispatchEvent?.(
+    new CustomEvent("mh-card-open", { detail: member.code }),
+  );
   el("balance").textContent = member.stamps;
   el("code").textContent = member.code;
   if (!el("qr").getAttribute("src")) el("qr").src = "/api/loyalty/qr";
@@ -96,6 +100,9 @@ async function openCard(fromScan = false) {
   const openWallet =
     fromScan &&
     !recovery &&
+    !navigator.standalone &&
+    !globalThis.matchMedia?.("(display-mode: standalone)").matches &&
+    !(location.search || "").includes("tarjeta=1") &&
     deviceWallet &&
     data.wallet[deviceWallet] &&
     history.state?.mhWallet !== deviceWallet;
@@ -153,3 +160,18 @@ setInterval(() => {
       .then(show)
       .catch(() => {});
 }, 15000);
+
+el("restore").onclick = () => {
+  const link = URL.parse(el("restore-value").value);
+  if (
+    !link ||
+    link.origin !== location.origin ||
+    link.pathname !== "/fidelidad" ||
+    !/^#[a-f0-9]{64}$/.test(link.hash)
+  ) {
+    el("status").textContent =
+      "Pega el enlace privado que guardaste desde tu tarjeta.";
+    return;
+  }
+  location.replace("/fidelidad?tarjeta=1" + link.hash);
+};

@@ -41,8 +41,34 @@
         <section id="card" class="panel" hidden>
           <h2 id="summary"></h2>
           <p id="detail"></p>
+          <p id="last-visit" class="small"></p>
+          <label
+            >Servicio realizado<select id="service" required></select
+          ></label>
+          <label id="variant-label" hidden
+            >Opción del servicio<select id="variant"></select
+          ></label>
+          <label class="check"
+            ><input type="checkbox" id="agree" />La clienta solicita un
+            recordatorio de seguimiento.</label
+          >
+          <div id="schedule" hidden>
+            <label
+              >¿Cuándo quiere el aviso?<select id="interval">
+                <option value="month">En un mes</option>
+                <option value="quarter">En tres meses</option>
+                <option value="date">Elegir una fecha</option>
+              </select></label
+            >
+            <label id="day-label" hidden
+              >Fecha acordada<input type="date" id="day"
+            /></label>
+            <p class="small">
+              Acuerda el plazo con la clienta. El aviso no reserva una cita.
+            </p>
+          </div>
           <div class="actions">
-            <button id="stamp">Registrar un sello</button
+            <button id="stamp">Confirmar servicio y sumar un sello</button
             ><button id="redeem" class="secondary" hidden>
               Canjear premio
             </button>

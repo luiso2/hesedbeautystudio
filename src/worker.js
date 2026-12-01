@@ -1,3 +1,4 @@
+import { dispatchFollowups } from "./loyalty-followups.js";
 import { loyaltyRoute, flushLoyalty } from "./loyalty.js";
 import { campaignLabel, discountPercent } from './promotion.js';
 import { serveCatalog } from './catalog-promotion.js';
@@ -265,7 +266,7 @@ async function adminBookings(request, env, url) {
 }
 
 export default {
-  async scheduled(_event, env) { await flushLoyalty(env); },
+  async scheduled(_event, env) { await Promise.all([flushLoyalty(env), dispatchFollowups(env)]); },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.hostname === "www.mariahesed.com" || (url.hostname === "mariahesed.com" && url.protocol === "http:")) {

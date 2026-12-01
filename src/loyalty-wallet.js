@@ -9,7 +9,8 @@ export function walletOptions(env) {
     apple: Boolean(env.APPLE_WALLET_SIGNING && env.APPLE_WALLET_PUSH),
     google: Boolean(
       env.GOOGLE_WALLET_PUBLISHED === "true" &&
-        env.GOOGLE_WALLET_SERVICE_ACCOUNT && env.GOOGLE_WALLET_CLASS_ID,
+      env.GOOGLE_WALLET_SERVICE_ACCOUNT &&
+      env.GOOGLE_WALLET_CLASS_ID,
     ),
   };
 }
@@ -53,6 +54,18 @@ export async function applePass(env, member, program) {
     label: "SELLOS",
     value: member.stamps,
     changeMessage: "Tu saldo de sellos es %@",
+  });
+  if (member.next_followup) {
+    pass.auxiliaryFields.push({
+      key: "followup",
+      label: "SEGUIMIENTO ACORDADO",
+      value: displayDay(member.next_followup),
+    });
+  }
+  pass.backFields.push({
+    key: "manage",
+    label: "Mi tarjeta y mis recordatorios",
+    value: site + "/fidelidad?tarjeta=1",
   });
   if (program) {
     pass.secondaryFields.push({
@@ -131,6 +144,12 @@ export async function googleToken(account) {
   if (!response.ok) throw Error("google_issuer_auth");
   return (await response.json()).access_token;
 }
+function displayDay(day) {
+  return new Intl.DateTimeFormat("es-US", {
+    dateStyle: "long",
+    timeZone: "UTC",
+  }).format(new Date(day + "T12:00:00Z"));
+}
 function googleObject(env, m, p) {
   const issuer = env.GOOGLE_WALLET_CLASS_ID.split(".")[0];
   return {
@@ -140,20 +159,31 @@ function googleObject(env, m, p) {
     accountId: m.code,
     barcode: { type: "QR_CODE", value: scanUrl(m.code), alternateText: m.code },
     loyaltyPoints: { label: "Sellos", balance: { int: m.stamps } },
-    textModulesData: p
-      ? [
-          {
-            id: "reward",
-            header: "Premio por " + p.goal + " sellos",
-            body: p.reward,
-          },
-          {
-            id: "qualify",
-            header: "Visitas que suman",
-            body: p.qualifying_visit,
-          },
-        ]
-      : [],
+    textModulesData: [
+      ...(m.next_followup
+        ? [
+            {
+              id: "followup",
+              header: "Seguimiento acordado",
+              body: displayDay(m.next_followup),
+            },
+          ]
+        : []),
+      ...(p
+        ? [
+            {
+              id: "reward",
+              header: "Premio por " + p.goal + " sellos",
+              body: p.reward,
+            },
+            {
+              id: "qualify",
+              header: "Visitas que suman",
+              body: p.qualifying_visit,
+            },
+          ]
+        : []),
+    ],
   };
 }
 export async function googleWallet(env, m, p, issue = false) {
@@ -169,6 +199,7 @@ export async function googleWallet(env, m, p, issue = false) {
       method: "PATCH",
       headers,
       body: JSON.stringify({
+        ...(issue ? {} : { notifyPreference: "NOTIFY_ON_UPDATE" }),
         loyaltyPoints: object.loyaltyPoints,
         textModulesData: object.textModulesData,
       }),
@@ -219,4 +250,45 @@ export async function pushApple(env, token) {
   if (response.status === 410) return false;
   if (!response.ok) throw Error("apple_push");
   return true;
+}
+
+export async function googleFollowup(env, code, date) {
+  const headers = {
+    Authorization:
+      "Bearer " +
+      (await googleToken(JSON.parse(env.GOOGLE_WALLET_SERVICE_ACCOUNT))),
+    "Content-Type": "application/json",
+  };
+  const id = env.GOOGLE_WALLET_CLASS_ID.split(".")[0] + ".mariahesed_" + code;
+  const url = googleApi + "/" + encodeURIComponent(id);
+  const check = await fetch(url, { headers });
+  if (check.status === 404) return;
+  if (!check.ok) throw Error("google_lookup");
+  const object = await check.json();
+  const messageId = "followup-" + date;
+  if (
+    !object.hasUsers ||
+    object.messages?.some((message) => message.id === messageId)
+  )
+    return;
+  const response = await fetch(url + "/addMessage", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      message: {
+        id: messageId,
+        messageType: "TEXT_AND_NOTIFY",
+        header: "Tu seguimiento con María",
+        body: "Hoy es la fecha de seguimiento que acordaste en el estudio. Consulta los detalles en tu tarjeta de María Hesed.",
+        displayInterval: {
+          end: {
+            date: new Date(
+              Date.parse(date + "T12:00:00Z") + 7 * 86400000,
+            ).toISOString(),
+          },
+        },
+      },
+    }),
+  });
+  if (!response.ok) throw Error("google_followup");
 }
