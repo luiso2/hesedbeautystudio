@@ -9,6 +9,27 @@ if (/^[a-f0-9]{64}$/.test(recovery)) {
   secret = recovery;
   history.replaceState(null, "", location.pathname);
 }
+// iPadOS can present desktop Safari while using a touch screen.
+const userAgent = navigator.userAgent;
+const ios =
+  /iPhone|iPad|iPod/.test(userAgent) ||
+  (/Macintosh/.test(userAgent) && navigator.maxTouchPoints > 1);
+const deviceWallet = ios
+  ? "apple"
+  : /Android/i.test(userAgent)
+    ? "google"
+    : null;
+const providerName = { apple: "Apple Wallet", google: "Google Wallet" };
+
+function makeOwner() {
+  if (secret) return;
+  secret = Array.from(crypto.getRandomValues(new Uint8Array(32)), (v) =>
+    v.toString(16).padStart(2, "0"),
+  ).join("");
+  try {
+    localStorage.setItem(storageKey, secret);
+  } catch {}
+}
 async function session(create = false) {
   const options = create
     ? {
@@ -34,6 +55,16 @@ function show(data) {
   el("welcome").hidden = !!member;
   el("card").hidden = !member;
   el("status").textContent = "";
+  let message = "";
+  if (deviceWallet && !wallet[deviceWallet]) {
+    message =
+      providerName[deviceWallet] +
+      " está pendiente de activación. Puedes usar tu tarjeta desde esta página.";
+  } else if (!wallet.apple && !wallet.google) {
+    message =
+      "El guardado en Apple Wallet y Google Wallet está pendiente de activación.";
+  }
+  el("native").textContent = message;
   if (!member) return;
   el("balance").textContent = member.stamps;
   el("code").textContent = member.code;
@@ -57,31 +88,35 @@ function show(data) {
     }
   el("apple").hidden = !wallet.apple;
   el("google").hidden = !wallet.google;
-  el("native").textContent =
-    !wallet.apple && !wallet.google
-      ? "Tu tarjeta ya funciona aquí. El guardado en Apple Wallet y Google Wallet está pendiente de activación."
-      : "";
   el("backup").hidden = !secret;
 }
-async function openCard() {
-  const data = await session(!!secret);
+async function openCard(fromScan = false) {
+  let data = await session(!!secret);
+  const openWallet =
+    fromScan &&
+    !recovery &&
+    deviceWallet &&
+    data.wallet[deviceWallet] &&
+    history.state?.mhWallet !== deviceWallet;
+  if (openWallet && !data.member) {
+    makeOwner();
+    data = await session(true);
+  }
   if (secret) {
     try {
       localStorage.setItem(storageKey, secret);
     } catch {}
   }
   show(data);
+  if (openWallet && data.member && data.wallet[deviceWallet]) {
+    // Returning from Wallet must leave the balance and manual add button usable.
+    history.replaceState({ ...history.state, mhWallet: deviceWallet }, "");
+    location.assign(el(deviceWallet).href);
+  }
 }
 el("join").onclick = async () => {
   el("join").disabled = true;
-  if (!secret) {
-    secret = Array.from(crypto.getRandomValues(new Uint8Array(32)), (v) =>
-      v.toString(16).padStart(2, "0"),
-    ).join("");
-    try {
-      localStorage.setItem(storageKey, secret);
-    } catch {}
-  }
+  makeOwner();
   try {
     await openCard();
   } catch (e) {
@@ -102,12 +137,12 @@ el("backup").onclick = async () => {
     el("recovery").select();
   }
 };
-function refresh() {
-  openCard().catch((e) => {
+function refresh(fromScan = false) {
+  openCard(fromScan).catch((e) => {
     el("status").textContent = e.message;
   });
 }
-refresh();
+refresh(true);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) refresh();
 });

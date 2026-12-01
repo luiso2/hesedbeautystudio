@@ -30,7 +30,15 @@
         </p>
         <button id="join">Crear mi tarjeta</button>
       </section>
+      <p class="small" id="native" role="status"></p>
       <section id="card" hidden>
+        <div class="wallet">
+          <a class="button" id="apple" href="/api/loyalty/apple" hidden
+            >Agregar a Apple Wallet</a
+          ><a class="button" id="google" href="/api/loyalty/google" hidden
+            >Agregar a Google Wallet</a
+          >
+        </div>
         <div class="pass">
           <h2>Sellos acumulados</h2>
           <strong id="balance">0</strong>
@@ -47,14 +55,6 @@
           </div>
         </div>
         <p id="rules"></p>
-        <div class="wallet">
-          <a class="button" id="apple" href="/api/loyalty/apple" hidden
-            >Agregar a Apple Wallet</a
-          ><a class="button" id="google" href="/api/loyalty/google" hidden
-            >Agregar a Google Wallet</a
-          >
-        </div>
-        <p class="small" id="native"></p>
         <button class="secondary" id="backup" hidden>
           Guardar enlace de mi tarjeta</button
         ><input
