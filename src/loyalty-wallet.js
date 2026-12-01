@@ -8,7 +8,8 @@ export function walletOptions(env) {
   return {
     apple: Boolean(env.APPLE_WALLET_SIGNING && env.APPLE_WALLET_PUSH),
     google: Boolean(
-      env.GOOGLE_WALLET_SERVICE_ACCOUNT && env.GOOGLE_WALLET_CLASS_ID,
+      env.GOOGLE_WALLET_PUBLISHED === "true" &&
+        env.GOOGLE_WALLET_SERVICE_ACCOUNT && env.GOOGLE_WALLET_CLASS_ID,
     ),
   };
 }

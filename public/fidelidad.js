@@ -57,9 +57,10 @@ function show(data) {
   el("status").textContent = "";
   let message = "";
   if (deviceWallet && !wallet[deviceWallet]) {
-    message =
-      providerName[deviceWallet] +
-      " está pendiente de activación. Puedes usar tu tarjeta desde esta página.";
+    message = providerName[deviceWallet] + " está pendiente de activación.";
+    if (ios && member) {
+      message += " Para volver a este QR en Safari, toca Compartir y luego Agregar a favoritos.";
+    }
   } else if (!wallet.apple && !wallet.google) {
     message =
       "El guardado en Apple Wallet y Google Wallet está pendiente de activación.";
@@ -86,8 +87,8 @@ function show(data) {
       if (i < member.stamps) dot.className = "on";
       dots.append(dot);
     }
-  el("apple").hidden = !wallet.apple;
-  el("google").hidden = !wallet.google;
+  el("apple").hidden = !wallet.apple || deviceWallet === "google";
+  el("google").hidden = !wallet.google || deviceWallet === "apple";
   el("backup").hidden = !secret;
 }
 async function openCard(fromScan = false) {

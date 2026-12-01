@@ -7,7 +7,13 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { generateKeyPairSync, verify, createHash } from "node:crypto";
 import { loyaltyRoute } from "../src/loyalty.js";
-import { applePass, googleWallet, scanUrl } from "../src/loyalty-wallet.js";
+import { applePass, googleWallet, scanUrl, walletOptions } from "../src/loyalty-wallet.js";
+
+test("a Google demo issuer stays private until publishing is approved", () => {
+  const configured = { GOOGLE_WALLET_CLASS_ID: "123.test", GOOGLE_WALLET_SERVICE_ACCOUNT: "{}" };
+  assert.equal(walletOptions(configured).google, false);
+  assert.equal(walletOptions({ ...configured, GOOGLE_WALLET_PUBLISHED: "true" }).google, true);
+});
 
 function fixture() {
   const db = new DatabaseSync(":memory:");

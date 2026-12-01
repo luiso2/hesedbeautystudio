@@ -108,6 +108,7 @@ for (const [name, ua, points, provider] of [
       assert.deepEqual(back.calls, ["GET"]);
       assert.deepEqual(back.navigations, []);
       assert.equal(back.el(provider).hidden, false);
+      assert.equal(back.el(provider === "apple" ? "google" : "apple").hidden, true);
     },
   );
 }
@@ -119,6 +120,10 @@ test("Unavailable issuer stays on the web even if the other platform is ready", 
   assert.deepEqual(r.navigations, []);
   assert.deepEqual(r.calls, ["GET"]);
   assert.match(r.el("native").textContent, /Apple Wallet está pendiente/);
+  await r.el("join").onclick();
+  assert.equal(r.el("card").hidden, false);
+  assert.equal(r.el("google").hidden, true);
+  assert.match(r.el("native").textContent, /Agregar a favoritos/);
 });
 test("A desktop visit and a private recovery link do not automatically issue another pass", async () => {
   const enabled = { apple: true, google: true };
