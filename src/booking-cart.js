@@ -4,7 +4,7 @@ import { servicePricing } from './promotion.js';
 
 export const MAX_ITEMS = 12;
 export const itemKey = (item) => `${item.serviceId}/${item.optionId || ''}`;
-export function resolveCart(input, now = Date.now()) {
+export function resolveCart(input) {
   if (!Array.isArray(input) || !input.length || input.length > MAX_ITEMS) throw new Error('invalid_service');
   const seen = new Set();
   return input.map((item) => {
@@ -26,7 +26,7 @@ export function resolveCart(input, now = Date.now()) {
     }
     const selected = option || service;
     return { serviceId: service.id, optionId: option?.id || '', name: service.name, optionName: option?.name || null,
-      ...servicePricing(selected.price, now), from: !!selected.from };
+      ...servicePricing(selected.price, service.category), from: !!selected.from };
   });
 }
 export const STANDARD_DEPOSIT_CENTS = 4000;

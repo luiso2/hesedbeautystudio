@@ -2,7 +2,6 @@ import './black-friday-gift.css';
 import './wood-therapy-scroll.css';
 import { initWoodTherapyScroll } from './wood-therapy-scroll.js';
 import { startOfferConfetti } from './offer-confetti.js';
-import { offerEndLabel, promotionActive } from './promotion.js';
 import { initReviews } from './reviews.js';
 import { EN } from "./i18n.js";
 import { initGiftCardForm } from "./gift-card-form.js";
@@ -49,9 +48,8 @@ function setLang(next) {
     ),
   );
   $(".svc-modal__close").setAttribute("aria-label", copy("Cerrar", "Close"));
-  const holiday = $('#black-friday-offer');
+  const holiday = $('#facial-offer');
   holiday.querySelector('.holiday-offer__close').setAttribute('aria-label', copy('Cerrar', 'Close'));
-  holiday.querySelector('.holiday-offer__dates').textContent = copy('Hasta el ', 'Through ') + offerEndLabel(lang) + '.';
   updateMenuLabel();
   updateCategoryButtons();
   updateResultsGallery();
@@ -531,8 +529,8 @@ new ResizeObserver(() => goToResult(resultIndex, false)).observe(resultsTrack);
 $("#year").textContent = new Date().getFullYear();
 setLang(document.documentElement.lang);
 
-const holiday = $('#black-friday-offer');
-if (promotionActive() && typeof holiday.showModal === 'function') {
+const holiday = $('#facial-offer');
+if (typeof holiday.showModal === 'function') {
   holiday.showModal();
   startOfferConfetti(holiday);
   holiday.addEventListener('click', event => {

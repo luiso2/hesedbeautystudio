@@ -8,13 +8,13 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf
 const html = read("index.html");
 const script = read("src/main.js");
 
-test("the homepage opens the Cyber Monday offer dialog", () => {
+test("the homepage opens the facial offer dialog", () => {
   // main.js opens this dialog on load; a homepage saved from an older copy drops it silently.
-  assert.match(script, /\$\(['"]#black-friday-offer['"]\)/);
-  const dialog = /<dialog[^>]*id="black-friday-offer"[\s\S]*?<\/dialog>/.exec(html)?.[0];
-  assert.ok(dialog, "index.html has no #black-friday-offer dialog");
-  assert.match(dialog, /id="offer-occasion"><span>Cyber Monday</);
-  for (const part of ["holiday-offer__close", "holiday-offer__dates", "holiday-offer__confetti", 'href="/reservar"'])
+  assert.match(script, /\$\(['"]#facial-offer['"]\)/);
+  const dialog = /<dialog[^>]*id="facial-offer"[\s\S]*?<\/dialog>/.exec(html)?.[0];
+  assert.ok(dialog, "index.html has no #facial-offer dialog");
+  assert.match(dialog, /data-i18n="offer.occasion">Oferta especial</);
+  for (const part of ["holiday-offer__close", "holiday-offer__confetti", 'href="/reservar?category=facial"', 'holiday-offer__amount">15<'])
     assert.ok(dialog.includes(part), `offer dialog is missing ${part}`);
   // The dialog layout lives in refinement.css and its animation in the stylesheet main.js imports.
   assert.match(html, /<link rel="stylesheet" href="\/src\/refinement\.css"/);

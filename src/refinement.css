@@ -402,7 +402,7 @@ body { background: var(--paper); }
 }
 
 /* Black Friday: the studio identity, with a persistent mobile booking action. */
-html:has(#black-friday-offer[open]) { overflow: hidden; }
+html:has(.holiday-offer[open]) { overflow: hidden; }
 .holiday-offer {
   margin: auto; padding: 0; box-sizing: border-box; isolation: isolate;
   width: min(510px, calc(100vw - 28px)); max-width: none;
@@ -452,7 +452,6 @@ html:has(#black-friday-offer[open]) { overflow: hidden; }
 .holiday-offer .holiday-offer__book:hover { background: linear-gradient(150deg, #5c472d, #292117 70%); transform: translateY(-1px); box-shadow: inset 0 1px 0 #f6e5c74d, 0 5px 0 #9d7c4b, 0 14px 24px #49351c30; }
 .holiday-offer .holiday-offer__book:active { transform: translateY(3px); box-shadow: inset 0 1px 4px #17130f50, 0 1px 0 #9d7c4b, 0 4px 12px #49351c20; }
 .holiday-offer__arrow { display: grid; place-items: center; flex: 0 0 38px; height: 38px; border: 1px solid #c5a773; border-radius: 50%; color: #ead3ab; }
-.holiday-offer__dates { margin-top: 20px; color: #76634a; font-size: 11px; line-height: 1.5; }
 @keyframes offer-enter { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
 @keyframes offer-backdrop { from { opacity: 0; } to { opacity: 1; } }
 @media (max-width: 480px) {
@@ -468,7 +467,6 @@ html:has(#black-friday-offer[open]) { overflow: hidden; }
   .holiday-offer__hero { max-width: 330px; margin: 10px auto 16px; }
   .holiday-offer h2 strong { font-size: 90px; }
   .holiday-offer__footer { padding-top: 16px; padding-bottom: 20px; }
-  .holiday-offer__dates { margin-top: 15px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .holiday-offer[open], .holiday-offer::backdrop { animation: none; }

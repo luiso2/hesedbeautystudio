@@ -7,13 +7,18 @@ function createContactPieces(dialog, pieces) {
     { selector: '.holiday-offer__close svg', points: [[.27, .27], [.73, .27]], small: true },
     { selector: '.holiday-offer__amount', glyphs: [[0, .49], [1, .51]] },
     { selector: '.holiday-offer__percent', glyphs: [[0, .25]], small: true },
-    { selector: '.holiday-offer__occasion span', glyphs: [[0, .33], [6, .46]], small: true },
+    { selector: '.holiday-offer__occasion span', glyphs: [[0, .33], [8, .46]], small: true },
   ];
   let index = 0;
   for (const surface of surfaces) {
     surface.element = dialog.querySelector(surface.selector);
-    surface.baseline = surface.element.querySelector('.foil-baseline');
-    if (surface.glyphs && !ink) continue;
+    if (surface.glyphs) {
+      if (!ink) continue;
+      surface.baseline = document.createElement('i');
+      surface.baseline.className = 'foil-baseline';
+      surface.baseline.setAttribute('aria-hidden', 'true');
+      surface.element.append(surface.baseline);
+    }
     surface.foils = (surface.glyphs || surface.points).map(() => {
       const foil = document.createElement('b');
       foil.className = 'foil--contact';

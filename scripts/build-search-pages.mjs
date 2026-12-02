@@ -1,9 +1,10 @@
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { load } from "cheerio";
 import catalog from "../src/booking-catalog.json" with { type: "json" };
+import { servicePricing } from "../src/promotion.js";
 import { EN } from "../src/i18n.js";
 import { categories } from "./search-content.mjs";
-import { alternateTags, booking, business, categoryPaths, domain, home } from "./search-html.mjs";
+import { alternateTags, booking, business, categoryPaths, domain, home, priceMarkup } from "./search-html.mjs";
 
 const root = new URL("../", import.meta.url);
 const output = new URL("public/", root);
@@ -16,7 +17,7 @@ const escape = value => String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", 
 function serviceRow(service, lang) {
   const en = lang === "en";
   const price = entry => entry.price == null ? (en ? "Ask for pricing" : "Consultar el precio")
-    : (entry.from ? (en ? "From " : "Desde ") : "") + `<span data-service-price="${entry.price}">US$${entry.price}</span>`;
+    : (entry.from ? (en ? "From " : "Desde ") : "") + `<span data-service-price="${entry.price}">${priceMarkup(entry.price, service.category)}</span>`;
   const options = service.options?.map(option =>
     `<div><dt>${escape(option.name[lang])}</dt><dd>${price(option)}</dd></div>`).join("");
   const label = service.optionType === "duration" ? (en ? "Prices by duration" : "Precios por duración") : (en ? "Prices by area" : "Precios por zona");
@@ -39,7 +40,7 @@ function categoryPage(category, lang) {
             "@type": "Service", "@id": url + "#" + service.id, name: service.name[lang], provider: { "@id": business["@id"] },
             offers: (service.options || [service]).filter(item => item.price != null).map(item => ({
               "@type": "Offer", name: item.name[lang], url: domain + booking[lang] + "?service=" + service.id,
-              ...(item.from ? { priceSpecification: { "@type": "PriceSpecification", minPrice: item.price, priceCurrency: "USD" } } : { price: item.price, priceCurrency: "USD" }),
+              ...(item.from ? { priceSpecification: { "@type": "PriceSpecification", minPrice: servicePricing(item.price, service.category).price, priceCurrency: "USD" } } : { price: servicePricing(item.price, service.category).price, priceCurrency: "USD" }),
             })),
           },
         })),

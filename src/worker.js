@@ -1,7 +1,6 @@
 import { dispatchFollowups } from "./loyalty-followups.js";
 import { loyaltyRoute, flushLoyalty } from "./loyalty.js";
 import { campaignLabel, discountPercent } from './promotion.js';
-import { serveCatalog } from './catalog-promotion.js';
 import catalog from "./booking-catalog.json" with { type: "json" };
 import { serveVideo } from "./video-assets.js";
 import videoSizes from "./video-sizes.json" with { type: "json" };
@@ -281,8 +280,6 @@ export default {
         return new Response(null, { status: 302, headers: { Location: enrollment.href, "Cache-Control": "no-store" } });
       }
     }
-    if (["/", "/en/", "/index", "/index.html"].includes(url.pathname) || url.pathname.startsWith("/tratamientos/") || url.pathname.startsWith("/en/treatments/"))
-      return serveCatalog(request, env.ASSETS);
     if (url.pathname.startsWith("/videos/"))
       return serveVideo(request, env.ASSETS, videoSizes[url.pathname]);
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);

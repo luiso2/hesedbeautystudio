@@ -1,5 +1,5 @@
 import { translations } from "./booking-translations.js";
-import { servicePricing, discountPercent } from './promotion.js';
+import { servicePricing, discountPercent, usdPrice } from './promotion.js';
 import { bookingTerms, TERMS_VERSION } from "./booking-terms.js";
 import catalog from "./booking-catalog.json";
 import { resolveCart, cartTotals, itemKey, MAX_ITEMS, STANDARD_DEPOSIT_CENTS } from "./booking-cart.js";
@@ -17,21 +17,23 @@ const categories = [
 
 let lang = document.documentElement.lang;
 let step = 1;
-let activeCategory = "corporal";
-let serviceId = byId.has(new URLSearchParams(location.search).get("service"))
-  ? new URLSearchParams(location.search).get("service") : "";
+const params = new URLSearchParams(location.search);
+const serviceId = byId.has(params.get("service")) ? params.get("service") : "";
+const category = params.get("category");
+const linkedCategory = categories.some(([key]) => key === category) ? category : "";
+let activeCategory = linkedCategory || "corporal";
 let selectedItems = [];
 let lastReviewSelection = null;
 let pickerOpen = false;
 let pickerReturnFocus = null;
 let searchQuery = "";
 const tr = (key) => translations[lang][key];
-function priceText(entry) {
+function priceText(entry, category) {
   if (entry?.massagePackage) return bookingTerms[lang].packagePrice;
   if (entry?.price == null) return tr('askPrice');
-  const quote = entry.serviceId ? entry : servicePricing(entry.price);
+  const quote = entry.serviceId ? entry : servicePricing(entry.price, category);
   const prefix = entry.from ? tr('from') + ' ' : '';
-  return prefix + 'US$' + quote.price + (quote.promotion
+  return prefix + usdPrice(quote.price) + (quote.promotion
     ? ` (−${discountPercent}% · ${lang === 'en' ? 'was' : 'antes'} US$${quote.basePrice})` : '');
 }
 const money = (cents) => `US$${(cents / 100).toLocaleString(lang === 'en' ? 'en-US' : 'es-US', { maximumFractionDigits: 2 })}`;
@@ -139,7 +141,7 @@ function serviceButton(item, option) {
   button.setAttribute('aria-pressed', String(!!selected));
   const mark = document.createElement('span'); mark.className = 'booking-service__mark'; mark.textContent = selected ? '✓' : '+'; mark.setAttribute('aria-hidden', 'true');
   const name = document.createElement('span'); name.className = 'booking-service__name'; name.textContent = (option || item).name[lang];
-  const price = document.createElement('span'); price.className = 'booking-service__price'; price.textContent = priceText(selected || option || item);
+  const price = document.createElement('span'); price.className = 'booking-service__price'; price.textContent = priceText(selected || option || item, item.category);
   button.append(mark, name, price);
   button.setAttribute('aria-label', `${selected ? tr('remove') : tr('addService')} ${item.name[lang]}${option ? ' · ' + option.name[lang] : ''}, ${price.textContent}`);
   button.addEventListener('click', () => {
@@ -439,5 +441,5 @@ if (serviceId) {
   if (!initial.options?.length) selectedItems = resolveCart([{serviceId}]);
 }
 setLang(lang);
-if (serviceId && byId.get(serviceId).options?.length) setPickerOpen(true);
 showStep(1, false);
+if (serviceId ? byId.get(serviceId).options?.length : linkedCategory) setPickerOpen(true);

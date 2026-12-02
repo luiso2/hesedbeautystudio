@@ -1,4 +1,5 @@
 import { load } from "cheerio";
+import { discountPercent, servicePricing, usdPrice } from "../src/promotion.js";
 import { EN } from "../src/i18n.js";
 import { translations } from "../src/booking-translations.js";
 import { bookingTerms } from "../src/booking-terms.js";
@@ -13,6 +14,12 @@ export const categoryPaths = cat => ({
 });
 export const alternateTags = paths => Object.entries({ ...paths, "x-default": paths.es })
   .map(([lang, path]) => `<link rel="alternate" hreflang="${lang}" href="${domain}${path}">`).join("\n");
+export function priceMarkup(amount, category) {
+  const quote = servicePricing(amount, category);
+  return quote.promotion
+    ? `<del>${usdPrice(amount)}</del> <b>${usdPrice(quote.price)}</b> <small>−${discountPercent}%</small>`
+    : usdPrice(amount);
+}
 const prices = catalog.flatMap(item => (item.options || [item]).map(option => option.price)).filter(Number.isFinite);
 export const business = {
   "@type": "BeautySalon", "@id": domain + "/#estudio",
@@ -70,7 +77,6 @@ function englishMarkup($) {
   $(".hero__edition").text("SCIENCE · BEAUTY · WELLNESS");
   $(".category-choice__cta-label").text("View services & prices");
   $("[data-gift-submit]").text("Buy Gift Card");
-  $(".holiday-offer__dates").text("Through November 30.");
   $('[href], [data-book]').each((_, el) => {
     for (const attr of ["href", "data-book"]) {
       const path = $(el).attr(attr);
@@ -100,6 +106,11 @@ export function renderStudioPage(html, lang, isBooking) {
     $("[data-terms]").each((_, el) => $(el).text(bookingTerms[lang][$(el).attr("data-terms")]));
     $("#booking-search").attr("placeholder", translations[lang].searchPlaceholder);
   } else {
+    for (const service of catalog) {
+      $(`[data-booking-id="${service.id}"] [data-service-price]`).each((_, el) => {
+        $(el).html(priceMarkup(Number($(el).attr("data-service-price")), service.category));
+      });
+    }
     const questions = $(".faq details").toArray().map(el => ({
       "@type": "Question", name: $(el).find("summary").text().trim(),
       acceptedAnswer: { "@type": "Answer", text: $(el).find(".acc__body").text().trim() },
