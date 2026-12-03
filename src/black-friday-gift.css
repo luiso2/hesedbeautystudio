@@ -71,47 +71,38 @@
     linear-gradient(to bottom, #c19963 24%, #805e37 25%, transparent 28%),
     linear-gradient(100deg, #ad8551, #987041);
 }
-.holiday-offer__confetti {
-  position: absolute;
-  /* Let foil drift beyond the frame, up to the available viewport margin. */
-  inset-inline: max(-64px, calc((100% - 100vw) / 2));
-  inset-block: max(-42px, calc((100% - 100dvh) / 2));
-  z-index: 3;
-  overflow: hidden;
-  container-type: size;
-  pointer-events: none;
-  mask-image: linear-gradient(to bottom, transparent, #000 6%, #000 93%, transparent);
+/* A transparent product render sits across the top-left edge and casts onto the card. */
+.holiday-offer {
+  --hat-width: clamp(118px, 31vw, 166px);
+  --hat-rise: calc(var(--hat-width) * .64);
 }
-.holiday-offer__confetti i {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: var(--foil-width);
-  height: var(--foil-height);
-  opacity: 0;
-  border-radius: 1px;
-  background: linear-gradient(115deg, var(--foil-color) 18%, #ffedc7 51%, var(--foil-color) 80%);
+.holiday-offer[open] { max-height: calc(100dvh - var(--hat-rise) * 2 - 14px); }
+.holiday-offer__hat {
+  position: absolute; z-index: 4; top: calc(-1 * var(--hat-rise)); left: -7px;
+  width: var(--hat-width); aspect-ratio: 1 / .82;
+  transform-origin: 48% 84%; transform: rotate(-13deg); pointer-events: none;
+  filter: drop-shadow(1px 3px 2px #38211542) drop-shadow(4px 9px 6px #281a0f23);
 }
-/* Interleave foil strips, small sequins and folded ribbons. */
-.holiday-offer__confetti i:nth-child(4n) {
-  width: var(--foil-width);
-  height: var(--foil-width);
-  border-radius: 50%;
-  background: radial-gradient(at 33% 29%, #fff3d6 5%, var(--foil-color) 55%, #a67847);
+.holiday-offer__hat :is(img,canvas) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.holiday-offer__hat img { max-width: none; }
+.holiday-offer__hat.is-rendered img { opacity: 0; }
+.holiday-offer__snow {
+  position: absolute; z-index: 1; pointer-events: none;
+  top: -45px; left: -6%; width: 112%; height: calc(100% + 78px);
+  mask-image: linear-gradient(transparent, #000 8%, #000 93%, transparent);
 }
-.holiday-offer__confetti i:nth-child(7n + 2) {
-  height: calc(var(--foil-height) * 1.5);
-  border-radius: 45% 12%;
-  background: linear-gradient(155deg, var(--foil-color) 15%, #ffedc7 38%, #99734e 50%, var(--foil-color) 72%, #f3d496);
+.holiday-offer__dismiss, .holiday-offer__footer { z-index: 2; }
+.holiday-offer__footer { position: relative; }
+@media (max-height: 620px) {
+  .holiday-offer { --hat-width: 92px; --hat-rise: 44px; }
+  .holiday-offer__hat { left: 2px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .holiday-offer[open] .gift-bag { animation: bag-rock 2.4s ease-in-out infinite; }
   .holiday-offer[open] .gift-bag__present { animation: parcel-pop 4.8s ease-in-out infinite; }
-  .holiday-offer[open] .foil--burst { animation: bag-confetti 4.8s linear var(--delay) infinite; }
-  .holiday-offer[open] .foil--rain { animation: poster-confetti var(--period) linear var(--delay) infinite; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .holiday-offer__confetti { display: none; }
+  .holiday-offer__snow { display: none; }
 }
 @keyframes bag-rock {
   0%, 100% { transform: translate(-.8%, 0) rotate(-2.6deg); }
@@ -123,55 +114,7 @@
   45% { transform: translate(14%, -166%) rotate(-11deg); }
   61% { transform: translate(10%, -143%) rotate(-5deg); }
 }
-@keyframes bag-confetti {
-  0%, 13% { opacity: 0; transform: translate(var(--launch-x), var(--launch-y)) scale(.25); animation-timing-function: ease-out; }
-  20%, 74% { opacity: .94; }
-  41% {
-    transform: translate(calc(var(--launch-x) * .16 + var(--lane) * .84), var(--crest))
-               rotate(var(--spin)) rotateY(46deg);
-    animation-timing-function: ease-in;
-  }
-  69% {
-    transform: translate(calc(var(--lane) - var(--drift)), calc(var(--crest) + 37cqh))
-               rotate(calc(var(--spin) + 125deg)) rotateY(153deg);
-  }
-  95%, 100% { opacity: 0; transform: translate(var(--lane), 105cqh) rotate(calc(var(--spin) + 260deg)) rotateY(228deg); }
-}
-@keyframes poster-confetti {
-  0% { opacity: 0; transform: translate(var(--lane), -3cqh) rotate(0deg); }
-  9%, 90% { opacity: .8; }
-  35% { transform: translate(calc(var(--lane) + var(--drift)), 32cqh) rotate(var(--spin)) rotateY(72deg); }
-  68% { transform: translate(calc(var(--lane) - var(--drift)), 68cqh) rotate(calc(var(--spin) + 110deg)) rotateY(143deg); }
-  100% { opacity: 0; transform: translate(var(--lane), 103cqh) rotate(calc(var(--spin) + 248deg)) rotateY(205deg); }
-}
-
-/* Contact foils sit in front of the ink and the close icon. Their bottom
-   center is the contact point, so they can tip over the edge before falling. */
-.foil-baseline { display: inline-block; vertical-align: baseline; width: 0; height: 0; }
 .holiday-offer__amount, .holiday-offer__percent {
   text-shadow: 0 1px #c0aa8b, 0 2px #90785b, 0 3px 4px #60401e22;
 }
 .holiday-offer__occasion span { text-shadow: 0 1px #e1d0b4; }
-.foil--contact {
-  position: absolute;
-  translate: -50% -100%;
-  transform-origin: 50% 100%;
-  border-radius: 40% 12%;
-  opacity: 0;
-  background: linear-gradient(145deg, #916736, #f8e1ac 40%, #c39964 64%, #a16e37);
-  box-shadow: 0 1px 1px #61432145;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .holiday-offer[open] .foil--contact { animation: foil-catch var(--period) linear var(--delay) infinite; }
-}
-@keyframes foil-catch {
-  0% { opacity: 0; transform: translate(var(--swing), -24cqh) rotate(-70deg); }
-  9%, 84% { opacity: 1; }
-  20% { transform: translate(calc(-.6 * var(--swing)), -9cqh) rotate(72deg) rotateY(52deg); animation-timing-function: ease-in; }
-  34% { transform: translate(0, 0) rotate(var(--tilt)); animation-timing-function: ease-out; }
-  37% { transform: translate(0, -3px) rotate(calc(-1 * var(--tilt))); animation-timing-function: ease-in; }
-  40%, 63% { transform: translate(0, 0) rotate(var(--tilt)); }
-  69% { transform: translate(var(--slip), 1px) rotate(calc(3 * var(--tilt))); animation-timing-function: ease-in; }
-  78% { transform: translate(calc(2 * var(--slip)), 16px) rotate(86deg) rotateY(38deg); animation-timing-function: ease-in; }
-  98%, 100% { opacity: 0; transform: translate(var(--swing), var(--drop)) rotate(244deg) rotateY(148deg); }
-}

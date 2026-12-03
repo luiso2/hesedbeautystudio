@@ -2,7 +2,7 @@ import './black-friday-gift.css';
 import './wood-therapy-scroll.css';
 import { initWoodTherapyScroll } from './wood-therapy-scroll.js';
 import { rotateOffers } from './offer-rotation.js';
-import { startOfferConfetti } from './offer-confetti.js';
+import { startOfferWinter } from './offer-winter.js';
 import { initReviews } from './reviews.js';
 import { EN } from "./i18n.js";
 import { initGiftCardForm } from "./gift-card-form.js";
@@ -533,7 +533,7 @@ setLang(document.documentElement.lang);
 const holiday = $('#studio-offer');
 if (typeof holiday.showModal === 'function') {
   holiday.showModal();
-  startOfferConfetti(holiday);
+  startOfferWinter(holiday);
   rotateOffers(holiday);
   holiday.addEventListener('click', event => {
     if (event.target !== holiday) return;

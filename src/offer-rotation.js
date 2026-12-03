@@ -3,7 +3,7 @@ import { facialOffer, otherServicesOffer } from './promotion.js';
 export function rotateOffers(dialog) {
   const links = [...dialog.querySelectorAll('[data-offer-book]')];
   const heading = dialog.querySelector('#offer-title');
-  const amount = heading.querySelector('.holiday-offer__amount').firstChild;
+  const amount = heading.querySelector('.holiday-offer__amount');
   const detail = dialog.querySelector('#offer-detail');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const lifecycle = new AbortController();
@@ -15,8 +15,7 @@ export function rotateOffers(dialog) {
   function show(group) {
     if (current === group) return;
     current = group;
-    // Keep the baseline marker used to position the confetti on the numerals.
-    amount.data = String((group === 'facial' ? facialOffer : otherServicesOffer).discountPercent);
+    amount.textContent = String((group === 'facial' ? facialOffer : otherServicesOffer).discountPercent);
     for (const text of dialog.querySelectorAll('[data-offer-copy]')) {
       text.hidden = text.dataset.offerCopy !== group;
     }
