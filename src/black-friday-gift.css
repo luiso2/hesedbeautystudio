@@ -86,10 +86,12 @@
 .holiday-offer__hat :is(img,canvas) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .holiday-offer__hat img { max-width: none; }
 .holiday-offer__hat.is-rendered img { opacity: 0; }
+.offer-snow-baseline { display: inline-block; width: 0; height: 0; vertical-align: baseline; }
 .holiday-offer__snow {
-  position: absolute; z-index: 1; pointer-events: none;
-  top: -45px; left: -6%; width: 112%; height: calc(100% + 78px);
-  mask-image: linear-gradient(transparent, #000 8%, #000 93%, transparent);
+  position: absolute; z-index: 5; pointer-events: none;
+  top: calc(-1 * var(--hat-rise) - 58px); left: -6%; width: 112%;
+  height: calc(100% + var(--hat-rise) + 96px);
+  mask-image: linear-gradient(transparent, #000 5%, #000 95%, transparent);
 }
 .holiday-offer__dismiss, .holiday-offer__footer { z-index: 2; }
 .holiday-offer__footer { position: relative; }
