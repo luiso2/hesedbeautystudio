@@ -1,5 +1,5 @@
 import { translations } from "./booking-translations.js";
-import { servicePricing, discountPercent, usdPrice } from './promotion.js';
+import { servicePricing, quoteDiscount, usdPrice } from './promotion.js';
 import { bookingTerms, TERMS_VERSION } from "./booking-terms.js";
 import catalog from "./booking-catalog.json";
 import { resolveCart, cartTotals, itemKey, MAX_ITEMS, STANDARD_DEPOSIT_CENTS } from "./booking-cart.js";
@@ -20,6 +20,7 @@ let step = 1;
 const params = new URLSearchParams(location.search);
 const serviceId = byId.has(params.get("service")) ? params.get("service") : "";
 const category = params.get("category");
+if (category === "otros") categories.unshift(["otros", "Otros servicios · 30%", "Other services · 30%"]);
 const linkedCategory = categories.some(([key]) => key === category) ? category : "";
 let activeCategory = linkedCategory || "corporal";
 let selectedItems = [];
@@ -29,12 +30,14 @@ let pickerReturnFocus = null;
 let searchQuery = "";
 const tr = (key) => translations[lang][key];
 function priceText(entry, category) {
-  if (entry?.massagePackage) return bookingTerms[lang].packagePrice;
-  if (entry?.price == null) return tr('askPrice');
   const quote = entry.serviceId ? entry : servicePricing(entry.price, category);
+  if (quote.price == null) {
+    const label = entry.massagePackage ? bookingTerms[lang].packagePrice : tr('askPrice');
+    return label + ' · ' + quoteDiscount(quote.discountPercent, lang);
+  }
   const prefix = entry.from ? tr('from') + ' ' : '';
   return prefix + usdPrice(quote.price) + (quote.promotion
-    ? ` (−${discountPercent}% · ${lang === 'en' ? 'was' : 'antes'} US$${quote.basePrice})` : '');
+    ? ` (−${quote.discountPercent}% · ${lang === 'en' ? 'was' : 'antes'} US$${quote.basePrice})` : '');
 }
 const money = (cents) => `US$${(cents / 100).toLocaleString(lang === 'en' ? 'en-US' : 'es-US', { maximumFractionDigits: 2 })}`;
 const totals = () => cartTotals(selectedItems);
@@ -87,7 +90,8 @@ function renderServices() {
   root.replaceChildren();
   const words = normalizeSearch(searchQuery.trim()).split(/\s+/).filter(Boolean);
   const matches = catalog.filter((item) => {
-    if (activeCategory !== "all" && item.category !== activeCategory) return false;
+    if (activeCategory === "otros" && item.category === "facial") return false;
+    if (!["all", "otros", item.category].includes(activeCategory)) return false;
     const category = categories.find(([key]) => key === item.category);
     const text = normalizeSearch([item.name.es, item.name.en, ...category.slice(1),
       ...(item.options || []).flatMap((entry) => [entry.name.es, entry.name.en])].join(" "));

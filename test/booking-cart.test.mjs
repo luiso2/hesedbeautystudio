@@ -133,7 +133,7 @@ test('a single massage accepts general terms only, and only eligible services of
   for (const serviceId of ['yoga-facial', 'radiofrecuencia-corporal', 'kinesio-body'])
     assert.throws(() => resolveCart([{ serviceId, massagePackage: true }]));
   assert.throws(() => resolveCart([{ serviceId: 'brazilian-slim', massagePackage: 'false' }]));
-  assert.equal(resolveCart([{ serviceId: 'brazilian-slim' }])[0].price, 95);
+  assert.equal(resolveCart([{ serviceId: 'brazilian-slim' }])[0].price, 66.50);
 });
 
 test('quoted massage packages use the package deposit and store the exact terms in the accepted language', async () => {
@@ -172,44 +172,45 @@ test('quoted massage packages use the package deposit and store the exact terms 
 });
 
 test('only facials receive 15%, including in mixed carts with identically priced services', () => {
-  assert.deepEqual(servicePricing(null, 'facial'), { price: null });
+  assert.equal(servicePricing(null, 'facial').price, null);
+  assert.equal(servicePricing(null, 'corporal').discountPercent, 30);
   assert.equal(servicePricing(50, 'facial').price, 42.50);
   const items = resolveCart([
     { serviceId: 'facial-deep-clean' }, { serviceId: 'hesed-body-sculpt' },
     { serviceId: 'depilacion-cera', optionId: 'area-12' },
     { serviceId: 'fibroblast-plasma', optionId: 'area-4' },
   ]);
-  assert.deepEqual(items.map(item => item.price), [106.25, 125, 55, 300]);
+  assert.deepEqual(items.map(item => item.price), [106.25, 87.50, 38.50, 210]);
   assert.equal(items[3].from, true);
-  assert.equal(cartTotals(items).knownCents, 58625);
+  assert.equal(cartTotals(items).knownCents, 44225);
 });
 
-test('Facial offer signed checkout charges the right deposit and records the discounted balance', async t => {
+test('Mixed offer signed checkout charges the right deposit and records the discounted balance', async t => {
   const {db, env} = setup();
   t.mock.method(globalThis, 'fetch', async () => mockConfig());
   try {
     const items = [{serviceId: 'facial-detox'}, {serviceId: 'fibroblast-plasma', optionId:'area-5'}];
-    const stale = await worker.fetch(req('/api/bookings', {...fields, items, quotedTotalCents: 17500}), env);
+    const stale = await worker.fetch(req('/api/bookings', {...fields, items, quotedTotalCents: 15625}), env);
     assert.equal(stale.status, 409);
-    const res = await worker.fetch(req('/api/bookings', {...fields, items, quotedTotalCents: 15625}), env);
+    const res = await worker.fetch(req('/api/bookings', {...fields, items, quotedTotalCents: 14125}), env);
     assert.equal(res.status, 201);
     const { id, payment_url, deposit_cents } = await res.json();
     const url = new URL(payment_url), label = url.searchParams.get('desc');
-    assert.match(label, /Oferta especial de faciales −15% · Ahorro US\$18\.75/);
-    assert.equal(url.searchParams.get('tot'), '15625');
-    assert.equal(deposit_cents, 8000);
-    const canonical = `v2.0.0.${links['facial-detox']}.${deposit_cents}.15625.${label}`;
+    assert.match(label, /Faciales −15% \/ Otros servicios −30% · Ahorro US\$33\.75/);
+    assert.equal(url.searchParams.get('tot'), '14125');
+    assert.equal(deposit_cents, 7500);
+    const canonical = `v2.0.0.${links['facial-detox']}.${deposit_cents}.14125.${label}`;
     assert.equal(url.searchParams.get('sig'), createHmac('sha256', 'test-secret').update(canonical).digest('hex'));
     const row = db.prepare('SELECT * FROM booking_requests WHERE id=?').get(id);
-    assert.equal(row.payment_total_cents, 15625);
-    assert.deepEqual(JSON.parse(row.items_json).map(item => item.price), [106.25, 50]);
-    assert.equal((await worker.fetch(await eventRequest(id, row.merktop_link_id, deposit_cents, 15625), env)).status, 200);
+    assert.equal(row.payment_total_cents, 14125);
+    assert.deepEqual(JSON.parse(row.items_json).map(item => item.price), [106.25, 35]);
+    assert.equal((await worker.fetch(await eventRequest(id, row.merktop_link_id, deposit_cents, 14125), env)).status, 200);
   } finally { db.close(); }
 });
 
-test('waxing keeps its regular price and deposit in single and mixed checkouts', async t => {
+test('waxing takes 30% off and caps the deposit in single and mixed checkouts', async t => {
   const items = [{ serviceId: 'depilacion-cera', optionId: 'area-12' }];
-  assert.equal(resolveCart(items)[0].price, 55);
+  assert.equal(resolveCart(items)[0].price, 38.5);
   const { db, env } = setup();
   t.mock.method(globalThis, 'fetch', async () => mockConfig());
   try {
@@ -217,34 +218,34 @@ test('waxing keeps its regular price and deposit in single and mixed checkouts',
     assert.equal(response.status, 201);
     const { id, payment_url, deposit_cents } = await response.json();
     const url = new URL(payment_url);
-    assert.equal(deposit_cents, 4000);
+    assert.equal(deposit_cents, 3850);
     assert.equal(url.pathname, `/pay/d/${links['depilacion-cera/area-12']}`);
-    assert.equal(url.searchParams.get('dep'), '4000');
-    assert.equal(url.searchParams.get('tot'), '5500');
+    assert.equal(url.searchParams.get('dep'), '3850');
+    assert.equal(url.searchParams.get('tot'), '3850');
     const row = db.prepare('SELECT * FROM booking_requests WHERE id=?').get(id);
-    assert.equal(row.deposit_cents, 4000);
-    assert.equal((await worker.fetch(await eventRequest(id, row.merktop_link_id, 4000, 5500), env)).status, 200);
+    assert.equal(row.deposit_cents, 3850);
+    assert.equal((await worker.fetch(await eventRequest(id, row.merktop_link_id, 3850, 3850), env)).status, 200);
     assert.equal(db.prepare('SELECT payment_status FROM booking_requests WHERE id=?').get(id).payment_status, 'paid');
 
     const mixed = await worker.fetch(req('/api/bookings', { ...fields, items: [{ serviceId: 'facial-detox' }, ...items] }), env);
     assert.equal(mixed.status, 201);
     const mixedUrl = new URL((await mixed.json()).payment_url);
-    assert.equal(mixedUrl.searchParams.get('dep'), '8000');
-    assert.equal(mixedUrl.searchParams.get('tot'), '16125');
+    assert.equal(mixedUrl.searchParams.get('dep'), '7850');
+    assert.equal(mixedUrl.searchParams.get('tot'), '14475');
   } finally { db.close(); }
 });
 
-test('60- and 90-minute massages retain the menu price and per-service deposit', () => {
+test('60- and 90-minute massages receive 30% off and retain the per-service deposit', () => {
   for (const [serviceId, shortPrice, longPrice] of [
     ['masaje-relajante-sueco', 95, 135],
     ['masaje-piedras-calientes', 115, 155],
     ['masaje-aromaterapia', 105, 145],
   ]) {
     const items = resolveCart([{ serviceId, optionId: '90-min' }]);
-    assert.equal(items[0].price, longPrice);
+    assert.equal(items[0].price, longPrice * 70 / 100);
     assert.equal(items[0].optionName.es, '90 min');
     assert.equal(cartTotals(items).depositCents, 4000);
-    assert.equal(resolveCart([{ serviceId }])[0].price, shortPrice);
+    assert.equal(resolveCart([{ serviceId }])[0].price, shortPrice * 70 / 100);
     assert.throws(() => resolveCart([{ serviceId }, { serviceId, optionId: '60-min' }]));
   }
 });

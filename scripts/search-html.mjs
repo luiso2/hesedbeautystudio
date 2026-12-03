@@ -1,5 +1,5 @@
 import { load } from "cheerio";
-import { discountPercent, servicePricing, usdPrice } from "../src/promotion.js";
+import { quoteDiscount, servicePricing, usdPrice } from "../src/promotion.js";
 import { EN } from "../src/i18n.js";
 import { translations } from "../src/booking-translations.js";
 import { bookingTerms } from "../src/booking-terms.js";
@@ -17,10 +17,10 @@ export const alternateTags = paths => Object.entries({ ...paths, "x-default": pa
 export function priceMarkup(amount, category) {
   const quote = servicePricing(amount, category);
   return quote.promotion
-    ? `<del>${usdPrice(amount)}</del> <b>${usdPrice(quote.price)}</b> <small>−${discountPercent}%</small>`
+    ? `<del>${usdPrice(amount)}</del> <b>${usdPrice(quote.price)}</b> <small>−${quote.discountPercent}%</small>`
     : usdPrice(amount);
 }
-const prices = catalog.flatMap(item => (item.options || [item]).map(option => option.price)).filter(Number.isFinite);
+const prices = catalog.flatMap(item => (item.options || [item]).map(option => servicePricing(option.price, item.category).price)).filter(Number.isFinite);
 export const business = {
   "@type": "BeautySalon", "@id": domain + "/#estudio",
   name: "María Hesed · Aesthetic Studio", legalName: "Hesed Beauty Studio, LLC",
@@ -107,7 +107,10 @@ export function renderStudioPage(html, lang, isBooking) {
     $("#booking-search").attr("placeholder", translations[lang].searchPlaceholder);
   } else {
     for (const service of catalog) {
-      $(`[data-booking-id="${service.id}"] [data-service-price]`).each((_, el) => {
+      const card = $(`[data-booking-id="${service.id}"]`);
+      const percent = servicePricing(null, service.category).discountPercent;
+      card.find("[data-quoted-price]").text(quoteDiscount(percent, lang));
+      card.find("[data-service-price]").each((_, el) => {
         $(el).html(priceMarkup(Number($(el).attr("data-service-price")), service.category));
       });
     }

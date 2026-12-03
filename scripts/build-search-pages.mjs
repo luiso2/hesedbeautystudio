@@ -1,7 +1,7 @@
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { load } from "cheerio";
 import catalog from "../src/booking-catalog.json" with { type: "json" };
-import { servicePricing } from "../src/promotion.js";
+import { quoteDiscount, servicePricing } from "../src/promotion.js";
 import { EN } from "../src/i18n.js";
 import { categories } from "./search-content.mjs";
 import { alternateTags, booking, business, categoryPaths, domain, home, priceMarkup } from "./search-html.mjs";
@@ -16,7 +16,7 @@ const descriptions = new Map(source("[data-booking-id]").toArray().map(card => {
 const escape = value => String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 function serviceRow(service, lang) {
   const en = lang === "en";
-  const price = entry => entry.price == null ? (en ? "Ask for pricing" : "Consultar el precio")
+  const price = entry => entry.price == null ? quoteDiscount(servicePricing(null, service.category).discountPercent, lang)
     : (entry.from ? (en ? "From " : "Desde ") : "") + `<span data-service-price="${entry.price}">${priceMarkup(entry.price, service.category)}</span>`;
   const options = service.options?.map(option =>
     `<div><dt>${escape(option.name[lang])}</dt><dd>${price(option)}</dd></div>`).join("");

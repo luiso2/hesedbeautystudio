@@ -401,7 +401,7 @@ body { background: var(--paper); }
   .nav__links { gap: 12px; white-space: nowrap; }
 }
 
-/* Black Friday: the studio identity, with a persistent mobile booking action. */
+/* Both booking choices stay in place while the featured offer changes. */
 html:has(.holiday-offer[open]) { overflow: hidden; }
 .holiday-offer {
   margin: auto; padding: 0; box-sizing: border-box; isolation: isolate;
@@ -433,37 +433,45 @@ html:has(.holiday-offer[open]) { overflow: hidden; }
 .holiday-offer__logo { width: 154px; height: auto; margin: 0 auto 22px; }
 .holiday-offer__occasion { display: flex; align-items: center; justify-content: center; gap: 16px; color: var(--gold); font-size: 11px; font-weight: 600; letter-spacing: .22em; text-transform: uppercase; }
 .holiday-offer__occasion::before, .holiday-offer__occasion::after { content: ""; width: 36px; height: 1px; background: #bb9b66; }
-.holiday-offer__thanks { margin-top: 14px; font-size: 13px; color: #65574a; }
 .holiday-offer__hero { display: grid; grid-template-columns: 1fr 1.15fr; align-items: center; gap: 4px; padding-top: 12px; margin: 14px -12px 20px; }
 .holiday-offer h2 { margin: 0; font-weight: 400; line-height: 1; }
 .holiday-offer h2 strong { display: flex; align-items: baseline; justify-content: center; gap: 5px; font-family: var(--font-display); font-weight: 400; font-size: 112px; letter-spacing: -.055em; }
 .holiday-offer .holiday-offer__percent { font-size: .6em; letter-spacing: -.04em; color: var(--gold); }
-.holiday-offer__discount { display: block; margin-top: 9px; font-size: 11px; font-weight: 500; line-height: 1.4; letter-spacing: .14em; text-transform: uppercase; }
-.holiday-offer #offer-detail { max-width: 340px; margin: auto; color: #65574a; font-size: 13px; line-height: 1.75; text-wrap: pretty; }
-.holiday-offer__footer { flex: none; padding: 23px 38px 27px; }
-.holiday-offer .holiday-offer__book {
-  display: flex; justify-content: space-between; gap: 12px; width: 100%; min-height: 62px;
-  padding: 10px 12px 10px 23px; border: 1px solid #bb9760; border-radius: 999px;
-  background: linear-gradient(150deg, #463725 0%, #241e16 45%, #17130f 100%); color: #fffbf5;
-  font-size: 14px; font-weight: 600; letter-spacing: .015em; line-height: 1.4;
-  box-shadow: inset 0 1px 0 #f6e5c74d, 0 4px 0 #9d7c4b, 0 12px 24px #49351c26;
-  transition: transform .2s, box-shadow .2s, background .2s;
+.holiday-offer__discount { display: grid; align-items: center; min-height: 2.8em; margin-top: 9px; font-size: 11px; font-weight: 500; line-height: 1.4; letter-spacing: .14em; text-transform: uppercase; }
+.holiday-offer #offer-detail { display: grid; align-items: center; min-height: 3.5em; max-width: 340px; margin: auto; color: #65574a; font-size: 13px; line-height: 1.75; text-wrap: pretty; }
+.holiday-offer__footer {
+  flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px; padding: 23px 38px 27px;
 }
-.holiday-offer .holiday-offer__book:hover { background: linear-gradient(150deg, #5c472d, #292117 70%); transform: translateY(-1px); box-shadow: inset 0 1px 0 #f6e5c74d, 0 5px 0 #9d7c4b, 0 14px 24px #49351c30; }
-.holiday-offer .holiday-offer__book:active { transform: translateY(3px); box-shadow: inset 0 1px 4px #17130f50, 0 1px 0 #9d7c4b, 0 4px 12px #49351c20; }
-.holiday-offer__arrow { display: grid; place-items: center; flex: 0 0 38px; height: 38px; border: 1px solid #c5a773; border-radius: 50%; color: #ead3ab; }
+.holiday-offer__book {
+  display: grid; grid-template-columns: 1fr auto; align-content: center; align-items: baseline;
+  row-gap: 3px; min-height: 74px; padding: 9px 15px; border: 1px solid #c4ab84;
+  border-radius: 15px; color: #493927; background: linear-gradient(135deg, #fffaf0, #f0e3ce);
+  text-align: left; text-decoration: none; line-height: 1.2;
+  box-shadow: inset 0 1px #fffaf2, 0 2px 0 #bca383;
+  transition: color .2s ease, box-shadow .2s ease;
+}
+.holiday-offer__book strong {
+  font: 400 24px/1 var(--font-display); grid-column: 1; color: inherit;
+}
+.holiday-offer__book span { grid-column: 1; font-size: 13px; font-weight: 550; }
+.holiday-offer__book i { grid-column: 2; grid-row: 1 / span 2; align-self: center; font: normal 18px/1 sans-serif; }
+.holiday-offer__book.is-featured, .holiday-offer__book:focus-visible {
+  color: #fff9ee; background: linear-gradient(145deg, #51402c, #2c231b 72%);
+  border-color: #9c8056; box-shadow: inset 0 1px #eddebd52, 0 2px 0 #987749, 0 5px 12px #513d271a;
+}
 @keyframes offer-enter { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
 @keyframes offer-backdrop { from { opacity: 0; } to { opacity: 1; } }
 @media (max-width: 480px) {
   .holiday-offer__content { padding: 27px 25px 0; }
   .holiday-offer__logo { width: 140px; margin-bottom: 18px; }
   .holiday-offer h2 strong { font-size: clamp(80px, 25vw, 105px); }
-  .holiday-offer__footer { padding: 22px 25px 24px; }
+  .holiday-offer__footer { padding: 16px 16px 21px; gap: 8px; }
+  .holiday-offer__book { padding: 9px 11px; }
 }
 @media (max-height: 700px) {
   .holiday-offer__content { padding-top: 22px; }
   .holiday-offer__logo { width: 132px; margin-bottom: 16px; }
-  .holiday-offer__thanks { margin-top: 10px; }
   .holiday-offer__hero { max-width: 330px; margin: 10px auto 16px; }
   .holiday-offer h2 strong { font-size: 90px; }
   .holiday-offer__footer { padding-top: 16px; padding-bottom: 20px; }

@@ -1,6 +1,7 @@
 import './black-friday-gift.css';
 import './wood-therapy-scroll.css';
 import { initWoodTherapyScroll } from './wood-therapy-scroll.js';
+import { rotateOffers } from './offer-rotation.js';
 import { startOfferConfetti } from './offer-confetti.js';
 import { initReviews } from './reviews.js';
 import { EN } from "./i18n.js";
@@ -48,7 +49,7 @@ function setLang(next) {
     ),
   );
   $(".svc-modal__close").setAttribute("aria-label", copy("Cerrar", "Close"));
-  const holiday = $('#facial-offer');
+  const holiday = $('#studio-offer');
   holiday.querySelector('.holiday-offer__close').setAttribute('aria-label', copy('Cerrar', 'Close'));
   updateMenuLabel();
   updateCategoryButtons();
@@ -529,10 +530,11 @@ new ResizeObserver(() => goToResult(resultIndex, false)).observe(resultsTrack);
 $("#year").textContent = new Date().getFullYear();
 setLang(document.documentElement.lang);
 
-const holiday = $('#facial-offer');
+const holiday = $('#studio-offer');
 if (typeof holiday.showModal === 'function') {
   holiday.showModal();
   startOfferConfetti(holiday);
+  rotateOffers(holiday);
   holiday.addEventListener('click', event => {
     if (event.target !== holiday) return;
     const box = holiday.getBoundingClientRect();

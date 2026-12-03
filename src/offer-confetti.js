@@ -3,7 +3,8 @@
 function createContactPieces(dialog, pieces) {
   const ink = document.createElement('canvas').getContext('2d');
   const surfaces = [
-    { selector: '.holiday-offer__book', points: [[.18, 0], [.53, 0], [.82, 0]] },
+    { selector: '[data-offer-book="facial"]', points: [[.26, 0], [.7, 0]] },
+    { selector: '[data-offer-book="otros"]', points: [[.52, 0]] },
     { selector: '.holiday-offer__close svg', points: [[.27, .27], [.73, .27]], small: true },
     { selector: '.holiday-offer__amount', glyphs: [[0, .49], [1, .51]] },
     { selector: '.holiday-offer__percent', glyphs: [[0, .25]], small: true },
@@ -125,6 +126,7 @@ export function startOfferConfetti(dialog) {
   const observer = new ResizeObserver(positionFoils);
   observer.observe(layer);
   observer.observe(stage);
+  observer.observe(dialog.querySelector('.holiday-offer__amount'));
   content.addEventListener('scroll', positionFoils, { passive: true });
   dialog.addEventListener('close', () => {
     observer.disconnect();

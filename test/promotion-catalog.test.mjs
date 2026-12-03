@@ -8,7 +8,7 @@ import { categories } from '../scripts/search-content.mjs';
 import { categoryPaths, renderStudioPage } from '../scripts/search-html.mjs';
 import catalog from '../src/booking-catalog.json' with { type: 'json' };
 
-test('published ES and EN prices, including structured offers, agree with facial-only pricing', () => {
+test('published ES and EN prices, including structured offers, reflect the correct rate for every service', () => {
   const root = new URL('../', import.meta.url);
   execFileSync(process.execPath, ['scripts/build-search-pages.mjs'], { cwd: fileURLToPath(root) });
   const template = readFileSync(new URL('index.html', root), 'utf8');
@@ -18,10 +18,13 @@ test('published ES and EN prices, including structured offers, agree with facial
   };
   for (const lang of ['es', 'en']) {
     const home = load(renderStudioPage(template, lang, false));
-    const offer = home('#facial-offer');
-    assert.doesNotMatch(offer.text(), /Black Friday|Cyber Monday|30%|US\$50/i);
-    assert.equal(offer.find('.holiday-offer__book').attr('href'),
-      (lang === 'en' ? '/en/book' : '/reservar') + '?category=facial');
+    const offer = home('#studio-offer');
+    assert.doesNotMatch(offer.text(), /Black Friday|Cyber Monday|US\$50/i);
+    for (const [group, rate] of [['facial', 15], ['otros', 30]]) {
+      const link = offer.find(`[data-offer-book="${group}"]`);
+      assert.equal(link.attr('href'), (lang === 'en' ? '/en/book' : '/reservar') + '?category=' + group);
+      assert.equal(link.find('strong').text(), rate + '%');
+    }
     for (const category of categories) {
       const page = load(readFileSync(new URL('public' + categoryPaths(category)[lang] + '.html', root), 'utf8'));
       const graph = JSON.parse(page('script[type="application/ld+json"]').text());
@@ -31,17 +34,19 @@ test('published ES and EN prices, including structured offers, agree with facial
         const service = catalog.find(entry => entry.id === id);
         const card = home(`[data-booking-id="${id}"]`);
         const row = page('article[id="' + id + '"]');
-        if (service.category === 'facial') {
-          for (const element of [row, card]) {
-            assert.equal(element.find('[data-service-price] del').text(), 'US$' + service.price);
-            assert.equal(Number(element.find('[data-service-price] b').text().slice(3)), facialPrices[id]);
-            assert.equal(element.find('[data-service-price] small').text(), '−15%');
-          }
-        } else {
-          assert.equal(card.find('[data-service-price] del').length + row.find('[data-service-price] del').length, 0);
+        const rate = service.category === 'facial' ? 15 : 30;
+        for (const element of [row, card]) {
+          element.find('[data-service-price]').each((_, el) => {
+            const price = page(el);
+            const regular = Number(price.attr('data-service-price'));
+            assert.equal(price.find('del').text(), 'US$' + regular);
+            assert.equal(Number(price.find('b').text().slice(3)), Math.round(regular * (100 - rate)) / 100);
+            assert.equal(price.find('small').text(), '−' + rate + '%');
+          });
+          if (!service.options && service.price == null) assert.match(element.text(), /30%/);
         }
         const expected = (service.options || [service]).filter(o => o.price != null)
-          .map(o => facialPrices[id] ?? o.price);
+          .map(o => facialPrices[id] ?? Math.round(o.price * 70) / 100);
         assert.deepEqual(item.offers.map(o => o.price ?? o.priceSpecification.minPrice), expected);
       }
     }
