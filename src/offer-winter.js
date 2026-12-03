@@ -1,33 +1,63 @@
 import { measureSnowLedges } from './offer-snow-surfaces.js';
 
-function snowSprite(crystal) {
+function frostCrystal() {
   const sprite = document.createElement('canvas');
   sprite.width = sprite.height = 48;
   const ctx = sprite.getContext('2d');
   ctx.translate(24, 24);
-  if (crystal) {
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    for (let arm = 0; arm < 6; arm++) {
-      ctx.moveTo(0, 0); ctx.lineTo(0, -19);
-      for (const y of [-8, -13]) {
-        ctx.moveTo(-5, y-5); ctx.lineTo(0, y); ctx.lineTo(5, y-5);
-      }
-      ctx.rotate(Math.PI / 3);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let arm = 0; arm < 6; arm++) {
+    ctx.moveTo(0, 0); ctx.lineTo(0, -19);
+    for (const y of [-8, -13]) {
+      ctx.moveTo(-5, y-5); ctx.lineTo(0, y); ctx.lineTo(5, y-5);
     }
-    ctx.lineWidth = 3.8; ctx.strokeStyle = 'rgba(124,148,160,.48)'; ctx.stroke();
-    ctx.lineWidth = 2.4; ctx.strokeStyle = 'white'; ctx.stroke();
-  } else {
-    // A snow aggregate has an uneven edge and a lit face, even when slightly out of focus.
-    ctx.shadowColor = 'rgba(91,117,132,.35)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1.8;
-    const light = ctx.createLinearGradient(-10,-14,10,15);
-    light.addColorStop(0, '#ffffff'); light.addColorStop(.58, '#f5fafb'); light.addColorStop(1, '#c5d3dc');
+    ctx.rotate(Math.PI / 3);
+  }
+  ctx.lineWidth = 3.8; ctx.strokeStyle = 'rgba(124,148,160,.48)'; ctx.stroke();
+  ctx.lineWidth = 2.4; ctx.strokeStyle = 'white'; ctx.stroke();
+  return sprite;
+}
+
+// Paint a few fixed silhouettes once. Overlapping ice grains let light through
+// at the edges; the denser centers stay visible against the cream card.
+function snowSprite(variant) {
+  const sprite = document.createElement('canvas');
+  sprite.width = sprite.height = 48;
+  const ctx = sprite.getContext('2d');
+  ctx.translate(24, 24);
+  let seed = 1439 + variant;
+  function noise() {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+
+  const grains = [];
+  for (let lobe = 0; lobe < 5; lobe++) {
+    const angle = lobe * 2.4 + noise() * .55;
+    const distance = lobe ? 5 + noise() * 6 : 0;
+    const cx = Math.cos(angle) * distance;
+    const cy = Math.sin(angle) * distance;
+    for (let i = 0; i < 17; i++) {
+      const azimuth = noise() * Math.PI * 2;
+      const offset = Math.sqrt(noise()) * 6.3;
+      grains.push({
+        x: cx + Math.cos(azimuth) * offset,
+        y: cy + Math.sin(azimuth) * offset,
+        depth: noise(), radius: 1.5 + noise() * 3.5,
+      });
+    }
+  }
+  grains.sort((a, b) => a.depth - b.depth);
+  for (const { x, y, depth, radius } of grains) {
+    const lit = Math.max(0, Math.min(1, .32 + depth * .48 - (x + y) / 60));
+    const tone = Math.round(160 + lit * 90);
+    const light = ctx.createRadialGradient(x - radius * .2, y - radius * .3, 0, x, y, radius);
+    light.addColorStop(0, `rgba(${tone},${tone + 4},${tone + 8},.94)`);
+    light.addColorStop(.62, `rgba(${tone},${tone + 6},${tone + 10},.72)`);
+    light.addColorStop(1, 'rgba(235,247,255,0)');
     ctx.fillStyle = light;
-    ctx.beginPath();
-    ctx.moveTo(-13, -1); ctx.bezierCurveTo(-16,-8,-9,-14,-2,-12);
-    ctx.bezierCurveTo(4,-17,12,-10,11,-5); ctx.bezierCurveTo(17,0,13,7,8,8);
-    ctx.bezierCurveTo(4,15,-3,12,-7,9); ctx.bezierCurveTo(-14,10,-18,4,-13,-1);
-    ctx.fill();
+    ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
   }
   return sprite;
 }
@@ -59,7 +89,8 @@ function snowfall(dialog, signal) {
   const canvas = dialog.querySelector('.holiday-offer__snow');
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  const sprites = [snowSprite(false), snowSprite(true)];
+  const powder = Array.from({ length: 5 }, (_, i) => snowSprite(i));
+  const branched = frostCrystal();
   const drifts = [0, 1, 2].map(driftSprite);
   const amount = dialog.querySelector('.holiday-offer__amount');
   const percent = dialog.querySelector('.holiday-offer__percent');
@@ -77,7 +108,7 @@ function snowfall(dialog, signal) {
     const crystal = Math.random() < .32;
     return { x, y, speed: 57 + near * 91, size: (crystal ? 5 : 2.8) + near * near * 8,
       phase: Math.random()*Math.PI*2, spin: Math.random()*.8-.4, alpha: .42+near*.5,
-      sprite: sprites[Number(crystal)], lands: near > .21 };
+      sprite: crystal ? branched : powder[Math.floor(Math.random() * powder.length)], lands: near > .21 };
   }
 
   function driftSize(pile) {

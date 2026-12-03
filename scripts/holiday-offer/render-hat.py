@@ -94,7 +94,7 @@ def band(a,b):
                    .075+.182*sin(b)+.027*sin(2*a+.25)+.010*sin(7*a+b)))
 
 def ball(a,b):
-    r=.226*(1+.022*sin(7*a+3*b)*cos(b)+.018*sin(12*b))
+    r=.203*(1+.052*sin(4*a+2*b)*cos(b)+.035*cos(3*b-1.2*a)*cos(b))
     return Vector((.853+r*cos(b)*cos(a),-.47+r*cos(b)*sin(a),.758+1.06*r*sin(b)))
 
 def surface(name, fn, steps, rows, lo, hi, mat, wrap=False):
@@ -114,16 +114,16 @@ surface("Bias-cut velvet shell",crown,150,120,0,1,velvet)
 surface("Turned shearling cuff",band,180,52,-math.pi,math.pi,fur,True)
 surface("Shearling pom",ball,96,60,-math.pi/2,math.pi/2,fur)
 
-def fibers(fn, count, kind):
+def cuff_fibers(count):
     verts=[]; faces=[]
     for _ in range(count):
         a=rng.random()*tau
-        b=rng.uniform(-math.pi,math.pi) if kind=="cuff" else math.asin(rng.uniform(-1,1))
-        p=fn(a,b)
-        tangent=(fn(a+.001,b)-fn(a-.001,b)).normalized()
-        cross=(fn(a,b+.001)-fn(a,b-.001)).normalized()
+        b=rng.uniform(-math.pi,math.pi)
+        p=band(a,b)
+        tangent=(band(a+.001,b)-band(a-.001,b)).normalized()
+        cross=(band(a,b+.001)-band(a,b-.001)).normalized()
         normal=tangent.cross(cross).normalized()
-        length=rng.uniform(.018,.056) if kind=="cuff" else rng.uniform(.034,.081)
+        length=rng.uniform(.018,.056)
         phi=rng.random()*tau
         side=tangent*cos(phi)+cross*sin(phi)
         curl=tangent*cos(phi+1.6)+cross*sin(phi+1.6)
@@ -138,10 +138,76 @@ def fibers(fn, count, kind):
             if j:
                 k=start+2*j
                 faces.append((k-2,k-1,k+1,k))
-    mesh("Ivory fibers – "+kind,verts,faces,pile)
+    mesh("Ivory cuff fibers",verts,faces,pile)
 
-fibers(band,43000,"cuff")
-fibers(ball,18000,"pom")
+cuff_fibers(43000)
+
+# Spin short strands of cut wool around shared roots. A tuft bends as a group,
+# while its individual fibers crimp and separate toward the light at the tips.
+def wool_pom():
+    yarn_rng = random.Random(1406)
+    down = Vector((0, 0, -1))
+    colors = [
+        ((.59, .47, .36), (.88, .77, .65)),
+        ((.72, .62, .51), (.97, .88, .76)),
+        ((.81, .71, .60), (1.00, .94, .84)),
+    ]
+    yarn = [fabric("Merino wool %d" % i, pair, 12, .002, .45)
+            for i, pair in enumerate(colors)]
+    data = bpy.data.curves.new("Cut wool and curled flyaways", 'CURVE')
+    data.dimensions = '3D'
+    data.resolution_u = 1
+    data.resolution_v = 0
+    data.bevel_depth = .0026
+    data.bevel_resolution = 1
+    for mat in yarn:
+        data.materials.append(mat)
+
+    groups = 148
+    golden_angle = math.pi * (3 - math.sqrt(5))
+    for i in range(groups):
+        z = (i + .5) * 2 / groups - 1
+        r = math.sqrt(1-z*z)
+        az = golden_angle*i + yarn_rng.uniform(-.044,.044)
+        normal = Vector((r*cos(az), r*sin(az), z))
+        across = normal.orthogonal().normalized()
+        side = normal.cross(across)
+        angle = yarn_rng.random()*tau
+        lean = (across*cos(angle) + side*sin(angle))*.039
+        lean += (down - normal*down.dot(normal))*.035
+        length = yarn_rng.uniform(.043, .092)
+        for j in range(76):
+            angle = yarn_rng.random()*tau
+            spread = math.sqrt(yarn_rng.random())
+            ray = across*cos(angle) + side*sin(angle)
+            root_normal = (normal + ray*(.19*spread)).normalized()
+            a = math.atan2(root_normal.y, root_normal.x)
+            b = math.asin(root_normal.z)
+            p = ball(a,b)
+            reach = length*yarn_rng.uniform(.74,1.22)
+            fine = j%10 == 0
+            if fine:
+                reach *= yarn_rng.uniform(1.22,1.55)
+            phase = yarn_rng.random()*tau
+            wave = yarn_rng.uniform(3.5,7.0)
+            thick = yarn_rng.uniform(.60,1.10) * (.45 if fine else 1)
+            # A few stray fibers continue past the cut ends of each bundle.
+            spline = data.splines.new('POLY')
+            spline.material_index = yarn_rng.choices((0,1,2), weights=(1,4,4))[0]
+            spline.points.add(7)
+            for k, pt in enumerate(spline.points):
+                t = k/7
+                curl = across*(sin(phase + wave*t) - sin(phase))
+                curl += side*(cos(phase + wave*t) - cos(phase))
+                pos = (p + root_normal*(reach*t) + lean*(t*t)
+                       - ray*(spread*.026*t) + curl*(.007*t) + ray*(.012*t**3))
+                pt.co = (*pos, 1)
+                pt.radius = thick*(1 - .76*t*t)
+    ob = bpy.data.objects.new("Ivory merino pom-pom", data)
+    scene.collection.objects.link(ob)
+
+wool_pom()
+
 
 # A narrow twin needle seam follows the draped surface.
 data=bpy.data.curves.new("Hand-finished side seam","CURVE")
@@ -190,6 +256,14 @@ def aim(ob,target):
 def light(name, pos, power, size, rgb):
     data=bpy.data.lights.new(name,'AREA'); data.energy=power;data.shape='DISK';data.size=size;data.color=rgb
     ob=bpy.data.objects.new(name,data);scene.collection.objects.link(ob);ob.location=pos;aim(ob,(0,0,.8))
+    return ob
+
+# A small bounce card lifts the ivory tips without flattening the garnet velvet.
+bounce = light("Ivory bounce", (-.55,-2.4,3.3), 125, 1.45, (1,.965,.92))
+wool = bpy.data.collections.new("Wool bounce receivers")
+for name in ("Shearling pom", "Ivory merino pom-pom"):
+    wool.objects.link(bpy.data.objects[name])
+bounce.light_linking.receiver_collection = wool
 light("Large window",(-3,-4,5),370,3.5,(1,.94,.89))
 light("Warm rim",(2.4,2.0,3.4),280,2,(1,.84,.68))
 light("Fill card",(3,-3,2.4),105,2.6,(.91,.95,1))
