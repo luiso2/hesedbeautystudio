@@ -3,7 +3,7 @@ export const categories = [
   {
     id: "corporal", image: "maderoterapia-rodillos-abdomen-poster",
     es: {
-      slug: "corporales", title: "Maderoterapia, masajes y tratamientos corporales en West Miami",
+      slug: "corporales", title: "Tratamientos corporales y masajes en West Miami",
       description: "Compara las técnicas manuales, los masajes relajantes y la maderoterapia de María Hesed en West Miami. Elige una duración y consulta el precio por sesión.",
       alt: "Rodillos de madera durante una sesión corporal",
       heading: "Cómo elegir tu sesión corporal",
@@ -14,7 +14,7 @@ export const categories = [
       ],
     },
     en: {
-      slug: "body-treatments", title: "Wood therapy, massage and body treatments in West Miami",
+      slug: "body-treatments", title: "Body treatments and massage in West Miami",
       description: "Explore wood therapy, Brazilian Slim, Swedish massage and hot stone massage at María Hesed. Compare session lengths and prices in West Miami.",
       alt: "Wooden rollers used during a body treatment",
       heading: "Choosing a body treatment",

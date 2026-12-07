@@ -4,7 +4,8 @@ import catalog from "../src/booking-catalog.json" with { type: "json" };
 import { quoteDiscount, servicePricing } from "../src/promotion.js";
 import { EN } from "../src/i18n.js";
 import { categories } from "./search-content.mjs";
-import { alternateTags, booking, business, categoryPaths, domain, home, priceMarkup } from "./search-html.mjs";
+import { woodTherapyPage } from "./wood-search-page.mjs";
+import { alternateTags, booking, business, categoryPaths, domain, home, priceMarkup, woodPaths } from "./search-html.mjs";
 
 const root = new URL("../", import.meta.url);
 const output = new URL("public/", root);
@@ -27,7 +28,8 @@ function serviceRow(service, lang) {
     `<div><dt>${escape(option.name[lang])}</dt><dd>${price(option)}</dd></div>`).join("");
   const label = service.optionType === "duration" ? (en ? "Prices by duration" : "Precios por duración") : (en ? "Prices by area" : "Precios por zona");
   const description = descriptions.get(service.id)?.[lang];
-  return `<article id="${service.id}"><h2>${escape(service.name[lang])}</h2>${description ? `<p>${escape(description)}</p>` : ""}<p class="price">${options ? label : price(service)}</p>${options ? `<dl>${options}</dl>` : ""}<a class="book" href="${booking[lang]}?service=${service.id}">${en ? "Book" : "Reservar"} <span class="visually-hidden">${escape(service.name[lang])}</span></a></article>`;
+  const details = service.id === "maderoterapia-corporal" ? `<p><a href="${woodPaths[lang]}">${en ? "How wood therapy works in West Miami" : "Conoce la maderoterapia en West Miami"}</a></p>` : "";
+  return `<article id="${service.id}"><h2>${escape(service.name[lang])}</h2>${description ? `<p>${escape(description)}</p>` : ""}<p class="price">${options ? label : price(service)}</p>${options ? `<dl>${options}</dl>` : ""}${details}<a class="book" href="${booking[lang]}?service=${service.id}">${en ? "Book" : "Reservar"} <span class="visually-hidden">${escape(service.name[lang])}</span></a></article>`;
 }
 
 function categoryPage(category, lang) {
@@ -79,6 +81,11 @@ for (const lang of ["es", "en"]) {
     await writeFile(file, categoryPage(category, lang));
     urls.push(path);
   }
+  const woodPath = woodPaths[lang];
+  const woodFile = new URL("." + woodPath + ".html", output);
+  await mkdir(new URL("./", woodFile), { recursive: true });
+  await writeFile(woodFile, woodTherapyPage(lang));
+  urls.push(woodPath);
 }
 await writeFile(new URL("sitemap.xml", output),
   `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(path => `  <url><loc>${domain}${path}</loc></url>`).join("\n")}\n</urlset>\n`);

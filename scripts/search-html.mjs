@@ -9,6 +9,7 @@ import { categories } from "./search-content.mjs";
 export const domain = "https://mariahesed.com";
 export const home = { es: "/", en: "/en/" };
 export const booking = { es: "/reservar", en: "/en/book" };
+export const woodPaths = { es: "/tratamientos/maderoterapia-miami", en: "/en/treatments/wood-therapy-miami" };
 export const categoryPaths = cat => ({
   es: "/tratamientos/" + cat.es.slug, en: "/en/treatments/" + cat.en.slug,
 });
@@ -83,6 +84,7 @@ function englishMarkup($) {
       if (!path || $(el).is("[data-lang]")) continue;
       const cat = categories.find(c => categoryPaths(c).es === path);
       if (cat) $(el).attr(attr, categoryPaths(cat).en);
+      else if (path === woodPaths.es) $(el).attr(attr, woodPaths.en);
       else if (/^\/reservar($|\?)/.test(path)) $(el).attr(attr, path.replace("/reservar", booking.en));
       else if (path === "/" || path.startsWith("/#")) $(el).attr(attr, "/en/" + path.slice(1));
     }

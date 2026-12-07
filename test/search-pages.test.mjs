@@ -36,3 +36,31 @@ for (const lang of ["es", "en"]) {
     }
   });
 }
+
+test("maderoterapia pages use bilingual canonicals, correct pricing and reachable booking links", async () => {
+  const { woodPaths } = await import("../scripts/search-html.mjs");
+  const { woodTherapyPage } = await import("../scripts/wood-search-page.mjs");
+  const { resolveCart, cartTotals } = await import("../src/booking-cart.js");
+  const expected = cartTotals(resolveCart([{ serviceId: "maderoterapia-corporal" }]));
+  assert.equal(expected.knownCents, 5950);
+  assert.equal(expected.depositCents, 4000);
+  for (const lang of ["es", "en"]) {
+    const page = load(woodTherapyPage(lang));
+    const absolute = domain + woodPaths[lang];
+    assert.equal(page("html").attr("lang"), lang);
+    assert.equal(page("h1").length, 1);
+    assert.match(page("h1").text(), /Miami/);
+    assert.equal(page('link[rel="canonical"]').attr("href"), absolute);
+    assert.equal(page('link[hreflang="es"]').attr("href"), domain + woodPaths.es);
+    assert.equal(page('link[hreflang="en"]').attr("href"), domain + woodPaths.en);
+    assert.equal(page("a.book").attr("href"), booking[lang] + "?service=maderoterapia-corporal");
+    assert.equal(page(".price b").text(), "US$59.50");
+    const graph = JSON.parse(page('script[type="application/ld+json"]').text())["@graph"];
+    assert.equal(graph.find(node => node["@type"] === "Service").offers.price * 100, expected.knownCents);
+    assert.equal(graph.find(node => node["@type"] === "BeautySalon").address.streetAddress, undefined);
+    const source = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+    const homepage = load(renderStudioPage(source, lang, false));
+    assert.equal(homepage('[data-i18n="wood.serviceLink"]').attr("href"), woodPaths[lang]);
+    assert.ok(homepage('[data-i18n="wood.serviceLink"]').text().length > 10);
+  }
+});

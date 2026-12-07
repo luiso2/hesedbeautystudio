@@ -28,6 +28,7 @@ export const EN = {
   "srv.fromPrice": "From",
   "offer.occasion": "Special offers",
   "offer.facialScope": "off facials",
+  "wood.serviceLink": "Wood therapy in Miami: session and price",
   "offer.otherScope": "off other services",
   "offer.facialDetail": "Choose from the studio’s six facials.",
   "offer.otherDetail": "Select body treatments, fibroblast, brows and waxing.",
