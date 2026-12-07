@@ -270,6 +270,46 @@
         },
         "price": 50,
         "from": false
+      },
+      {
+        "id": "nasolabial-folds",
+        "name": {
+          "es": "Surcos nasogenianos",
+          "en": "Nasolabial folds"
+        },
+        "price": 150,
+        "from": false,
+        "promotionExempt": true
+      },
+      {
+        "id": "upper-lip-lines",
+        "name": {
+          "es": "Código de barras (labio superior)",
+          "en": "Upper lip lines"
+        },
+        "price": 150,
+        "from": false,
+        "promotionExempt": true
+      },
+      {
+        "id": "nasal-columella",
+        "name": {
+          "es": "Columela nasal",
+          "en": "Nasal columella"
+        },
+        "price": 150,
+        "from": false,
+        "promotionExempt": true
+      },
+      {
+        "id": "two-small-facial-areas",
+        "name": {
+          "es": "Dos áreas pequeñas de la cara",
+          "en": "Two small facial areas"
+        },
+        "price": 250,
+        "from": false,
+        "promotionExempt": true
       }
     ]
   },

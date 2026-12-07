@@ -19,6 +19,7 @@ let lang = document.documentElement.lang;
 let step = 1;
 const params = new URLSearchParams(location.search);
 const serviceId = byId.has(params.get("service")) ? params.get("service") : "";
+const requestedArea = params.get("area");
 const category = params.get("category");
 if (category === "otros") categories.unshift(["otros", "Otros servicios · 30%", "Other services · 30%"]);
 const linkedCategory = categories.some(([key]) => key === category) ? category : "";
@@ -30,7 +31,7 @@ let pickerReturnFocus = null;
 let searchQuery = "";
 const tr = (key) => translations[lang][key];
 function priceText(entry, category) {
-  const quote = entry.serviceId ? entry : servicePricing(entry.price, category);
+  const quote = entry.serviceId ? entry : servicePricing(entry.price, category, entry.promotionExempt);
   if (quote.price == null) {
     const label = entry.massagePackage ? bookingTerms[lang].packagePrice : tr('askPrice');
     return label + ' · ' + quoteDiscount(quote.discountPercent, lang);
@@ -443,7 +444,9 @@ $("#booking-wizard").addEventListener("submit", async (event) => {
 if (serviceId) {
   const initial = byId.get(serviceId); activeCategory = initial.category;
   if (!initial.options?.length) selectedItems = resolveCart([{serviceId}]);
+  else if (initial.options.some((item) => item.id === requestedArea))
+    selectedItems = resolveCart([{serviceId, optionId: requestedArea}]);
 }
 setLang(lang);
 showStep(1, false);
-if (serviceId ? byId.get(serviceId).options?.length : linkedCategory) setPickerOpen(true);
+if (!selectedItems.length && (serviceId ? byId.get(serviceId).options?.length : linkedCategory)) setPickerOpen(true);

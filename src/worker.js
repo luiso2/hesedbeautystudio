@@ -147,7 +147,7 @@ async function createBooking(request, env) {
     const offers = [];
     if (items.some(item => item.promotion === facialOffer.promotion)) offers.push(`Faciales −${facialOffer.discountPercent}%`);
     if (items.some(item => item.promotion === otherServicesOffer.promotion)) offers.push(`Otros servicios −${otherServicesOffer.discountPercent}%`);
-    let offerLabel = offers.join(' / ') + ' · ';
+    let offerLabel = offers.length ? offers.join(' / ') + ' · ' : '';
     if (savings) offerLabel += `Ahorro ${usdPrice(savings / 100)} · `;
     if (totals.estimated && totals.knownCents) offerLabel += `Desde ${usdPrice(totals.knownCents / 100)} en servicios con precio publicado · `;
     const description = offerLabel + `${items.length} servicio(s): ` + items.map((item) => item.name.es + (item.optionName ? ` · ${item.optionName.es}` : '')).join(' + ');

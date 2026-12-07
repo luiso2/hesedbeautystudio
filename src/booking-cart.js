@@ -26,7 +26,7 @@ export function resolveCart(input) {
     }
     const selected = option || service;
     return { serviceId: service.id, optionId: option?.id || '', name: service.name, optionName: option?.name || null,
-      ...servicePricing(selected.price, service.category), from: !!selected.from };
+      ...servicePricing(selected.price, service.category, selected.promotionExempt), from: !!selected.from };
   });
 }
 export const STANDARD_DEPOSIT_CENTS = 4000;

@@ -1,7 +1,8 @@
 export const facialOffer = { promotion: 'faciales-15', discountPercent: 15 };
 export const otherServicesOffer = { promotion: 'otros-servicios-30', discountPercent: 30 };
 
-export function servicePricing(price, category) {
+export function servicePricing(price, category, promotionExempt = false) {
+  if (promotionExempt) return { basePrice: price, price, discountPercent: 0, promotion: null };
   const offer = category === 'facial' ? facialOffer : otherServicesOffer;
   if (price == null) return { price, ...offer };
   const cents = Math.round(price * 100);

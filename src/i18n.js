@@ -30,7 +30,7 @@ export const EN = {
   "offer.facialScope": "off facials",
   "offer.otherScope": "off other services",
   "offer.facialDetail": "Choose from the studio’s six facials.",
-  "offer.otherDetail": "Body treatments, fibroblast, brows and waxing.",
+  "offer.otherDetail": "Select body treatments, fibroblast, brows and waxing.",
   "offer.bookFacial": "Book a facial",
   "offer.bookOther": "Other services",
   "nav.gifts": "Gift Cards",
@@ -427,7 +427,7 @@ Object.assign(EN, { "srv.tab4": "Brows & Waxing", "srv.waxName": "Waxing", "srv.
 
 Object.assign(EN, {"wax.group.face": "Face", "wax.group.body": "Body", "wax.area.brows": "Eyebrows", "wax.area.lip": "Upper lip", "wax.area.chin": "Chin", "wax.area.sideburns": "Sideburns", "wax.area.face": "Full face", "wax.area.underarms": "Underarms", "wax.area.halfarm": "Half arms", "wax.area.arm": "Full arms", "wax.area.halfleg": "Half legs", "wax.area.leg": "Full legs", "wax.area.bikini": "Bikini", "wax.area.fullbikini": "Full bikini", "wax.area.buttocks": "Buttocks", "wax.area.abdomen": "Abdomen", "wax.area.back": "Full back"});
 
-Object.assign(EN, {"fibro.prices": "Prices by treatment area", "fibro.from300": "From US$300", "fibro.area.full": "Full face", "fibro.area.neck": "Neck and décolletage", "fibro.area.forehead": "Forehead", "fibro.area.abdomen": "Abdominal area", "fibro.area.warts": "Wart removal"});
+Object.assign(EN, {"fibro.prices": "Prices by treatment area", "fibro.from300": "From US$300", "fibro.area.full": "Full face", "fibro.area.neck": "Neck and décolletage", "fibro.area.forehead": "Forehead", "fibro.area.abdomen": "Abdominal area", "fibro.area.warts": "Wart removal", "fibro.area.nasolabial-folds": "Nasolabial folds", "fibro.area.upper-lip-lines": "Upper lip lines", "fibro.area.nasal-columella": "Nasal columella", "fibro.area.two-small-facial-areas": "Two small facial areas"});
 
 Object.assign(EN, {"srv.pigmentName": "Body Hyperpigmentation Care", "srv.pigmentDesc": "Aesthetic care focused on the appearance of uneven skin tone, with an individual assessment of the treatment area.", "srv.pigmentAreas": "Underarms, bikini area and buttocks"});
 
