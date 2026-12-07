@@ -16,8 +16,13 @@ const descriptions = new Map(source("[data-booking-id]").toArray().map(card => {
 const escape = value => String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 function serviceRow(service, lang) {
   const en = lang === "en";
-  const price = entry => entry.price == null ? quoteDiscount(servicePricing(null, service.category).discountPercent, lang)
-    : (entry.from ? (en ? "From " : "Desde ") : "") + `<span data-service-price="${entry.price}">${priceMarkup(entry.price, service.category)}</span>`;
+  const price = entry => {
+    if (entry.price == null) return entry.promotionExempt ? (en ? "Ask about pricing" : "Consultar precio")
+      : quoteDiscount(servicePricing(null, service.category).discountPercent, lang);
+    const qualifier = entry.from ? (en ? "From " : "Desde ") : "";
+    const attribute = entry.promotionExempt ? "data-fixed-price" : "data-service-price";
+    return qualifier + `<span ${attribute}="${entry.price}">${priceMarkup(entry.price, service.category, entry.promotionExempt)}</span>`;
+  };
   const options = service.options?.map(option =>
     `<div><dt>${escape(option.name[lang])}</dt><dd>${price(option)}</dd></div>`).join("");
   const label = service.optionType === "duration" ? (en ? "Prices by duration" : "Precios por duración") : (en ? "Prices by area" : "Precios por zona");
@@ -40,7 +45,7 @@ function categoryPage(category, lang) {
             "@type": "Service", "@id": url + "#" + service.id, name: service.name[lang], provider: { "@id": business["@id"] },
             offers: (service.options || [service]).filter(item => item.price != null).map(item => ({
               "@type": "Offer", name: item.name[lang], url: domain + booking[lang] + "?service=" + service.id,
-              ...(item.from ? { priceSpecification: { "@type": "PriceSpecification", minPrice: servicePricing(item.price, service.category).price, priceCurrency: "USD" } } : { price: servicePricing(item.price, service.category).price, priceCurrency: "USD" }),
+              ...(item.from ? { priceSpecification: { "@type": "PriceSpecification", minPrice: servicePricing(item.price, service.category, item.promotionExempt).price, priceCurrency: "USD" } } : { price: servicePricing(item.price, service.category, item.promotionExempt).price, priceCurrency: "USD" }),
             })),
           },
         })),

@@ -7,6 +7,7 @@ import { load } from 'cheerio';
 import { categories } from '../scripts/search-content.mjs';
 import { categoryPaths, renderStudioPage } from '../scripts/search-html.mjs';
 import catalog from '../src/booking-catalog.json' with { type: 'json' };
+import { resolveCart, cartTotals } from '../src/booking-cart.js';
 
 test('published ES and EN prices, including structured offers, reflect the correct rate for every service', () => {
   const root = new URL('../', import.meta.url);
@@ -46,9 +47,33 @@ test('published ES and EN prices, including structured offers, reflect the corre
           if (!service.options && service.price == null) assert.match(element.text(), /30%/);
         }
         const expected = (service.options || [service]).filter(o => o.price != null)
-          .map(o => facialPrices[id] ?? Math.round(o.price * 70) / 100);
+          .map(o => o.promotionExempt ? o.price : (facialPrices[id] ?? Math.round(o.price * 70) / 100));
         assert.deepEqual(item.offers.map(o => o.price ?? o.priceSpecification.minPrice), expected);
       }
     }
+  }
+});
+
+test('four fixed Fibroblast prices match the page, schema, and checkout in both languages', () => {
+  const service = catalog.find(item => item.id === 'fibroblast-plasma');
+  const expected = new Map([['nasolabial-folds',150],['upper-lip-lines',150],['nasal-columella',150],['two-small-facial-areas',250]]);
+  for (const path of ['tratamientos/fibroblast', 'en/treatments/fibroblast']) {
+    const lang = path.startsWith('en/') ? 'en' : 'es';
+    const page = load(readFileSync(new URL(`../public/${path}.html`, import.meta.url), 'utf8'));
+    const graph = JSON.parse(page('script[type="application/ld+json"]').text());
+    const offers = graph['@graph'].find(node => node['@type'] === 'CollectionPage').mainEntity.itemListElement
+      .find(({item}) => item['@id'].endsWith('#fibroblast-plasma')).item.offers;
+    for (const [id, amount] of expected) {
+      const title = service.options.find(option => option.id === id).name[lang];
+      const cell = page('#fibroblast-plasma dt').filter((_, dt) => page(dt).text() === title).next('dd');
+      assert.equal(cell.text(), 'US$' + amount);
+      assert.equal(cell.find('del,small').length, 0);
+      assert.equal(offers.find(entry => entry.name === title).price, amount);
+      const totals = cartTotals(resolveCart([{serviceId:service.id, optionId:id}]));
+      assert.equal(totals.paymentTotalCents, amount * 100);
+      assert.equal(totals.depositCents, 4000);
+    }
+    const eligible = service.options.find(option => option.id === 'area-3').name[lang];
+    assert.equal(page('#fibroblast-plasma dt').filter((_, dt) => page(dt).text() === eligible).next('dd').find('b').text(), 'US$140');
   }
 });

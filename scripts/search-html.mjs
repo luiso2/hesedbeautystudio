@@ -14,13 +14,13 @@ export const categoryPaths = cat => ({
 });
 export const alternateTags = paths => Object.entries({ ...paths, "x-default": paths.es })
   .map(([lang, path]) => `<link rel="alternate" hreflang="${lang}" href="${domain}${path}">`).join("\n");
-export function priceMarkup(amount, category) {
-  const quote = servicePricing(amount, category);
+export function priceMarkup(amount, category, promotionExempt = false) {
+  const quote = servicePricing(amount, category, promotionExempt);
   return quote.promotion
     ? `<del>${usdPrice(amount)}</del> <b>${usdPrice(quote.price)}</b> <small>−${quote.discountPercent}%</small>`
     : usdPrice(amount);
 }
-const prices = catalog.flatMap(item => (item.options || [item]).map(option => servicePricing(option.price, item.category).price)).filter(Number.isFinite);
+const prices = catalog.flatMap(item => (item.options || [item]).map(option => servicePricing(option.price, item.category, option.promotionExempt).price)).filter(Number.isFinite);
 export const business = {
   "@type": "BeautySalon", "@id": domain + "/#estudio",
   name: "María Hesed · Aesthetic Studio", legalName: "Hesed Beauty Studio, LLC",
