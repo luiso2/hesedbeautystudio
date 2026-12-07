@@ -75,7 +75,9 @@ export const translations = {
 Object.assign(translations.es, {
   step1title: 'Tu selección de tratamientos', step1lead: 'Combina los servicios que quieras en una misma cita. Agrega o quita tratamientos aquí.',
   addService: '+ Agregar servicio', remove: 'Quitar', added: 'Agregado', done: 'Listo', total: 'Total de tratamientos',
-  perService: 'Depósito de US$40 por cada servicio; si con el descuento cuesta menos, se paga completo al reservar. Verás el total antes de pagar.',
+  perService: 'Depósito habitual de US$40 por servicio. Los paquetes muestran su depósito al elegirlos. Si un servicio cuesta menos con el descuento, se paga completo al reservar.',
+  fixedSessionPackage: 'Reservar paquete de {sessions} sesiones · Depósito {deposit}',
+  depositChanged: 'El depósito cambió. Recarga la página y revisa el nuevo importe antes de pagar.',
   depositLead: 'Revisa tu selección. Continuarás a Merktop para pagar el depósito de los servicios elegidos. María confirmará tu horario personalmente.',
   lowPricePending: 'El depósito de los servicios con precio inferior a US$40 está pendiente de confirmación. Consulta con María por WhatsApp antes de reservarlos.',
   priceChanged: 'El precio cambió. Revisa el total y vuelve a aceptar las condiciones antes de pagar.',
@@ -84,7 +86,9 @@ Object.assign(translations.es, {
 Object.assign(translations.en, {
   step1title: 'Your treatment selection', step1lead: 'Combine services in one appointment. Add or remove treatments here.',
   addService: '+ Add service', remove: 'Remove', added: 'Added', done: 'Done', total: 'Treatment total',
-  perService: 'US$40 deposit per service; if a discount brings it below that, it is paid in full when you book. You will see the total before paying.',
+  perService: 'The standard deposit is US$40 per service. Package deposits are shown when selected. If a discounted service costs less, it is paid in full when you book.',
+  fixedSessionPackage: 'Book a {sessions}-session package · {deposit} deposit',
+  depositChanged: 'The deposit changed. Reload the page and review the updated amount before paying.',
   depositLead: 'Review your selection. Continue to Merktop to pay the deposit for your selected services. María will personally confirm your time.',
   lowPricePending: 'The deposit for services priced below US$40 is awaiting confirmation. Please contact María on WhatsApp before booking these services.',
   priceChanged: 'Pricing has changed. Review the total and accept the terms again before paying.',

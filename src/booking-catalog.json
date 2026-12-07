@@ -60,6 +60,7 @@
   {
     "id": "hesed-body-sculpt",
     "offersMassagePackage": true,
+    "packageDepositSessions": 6,
     "category": "corporal",
     "name": {
       "es": "Hesed Body Sculpt",

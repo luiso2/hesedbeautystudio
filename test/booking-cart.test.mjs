@@ -249,3 +249,40 @@ test('60- and 90-minute massages receive 30% off and retain the per-service depo
     assert.throws(() => resolveCart([{ serviceId }, { serviceId, optionId: '60-min' }]));
   }
 });
+
+test('Hesed Body Sculpt six-session package signs US$240 and requires the displayed deposit', async () => {
+  const { db, env } = setup();
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => mockConfig();
+  const body = { serviceId: 'hesed-body-sculpt', massagePackage: true, packageDepositSessions: 100 };
+  const terms = { ...fields.terms, massagePackage: true };
+  try {
+    for (const quote of [undefined, 4000, 23999]) {
+      const stale = await worker.fetch(req('/api/bookings', { ...fields, items: [body], terms, quotedDepositCents: quote }), env);
+      assert.equal(stale.status, 409);
+      assert.equal((await stale.json()).error, 'deposit_changed');
+    }
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM booking_requests').get().n, 0);
+    const response = await worker.fetch(req('/api/bookings', { ...fields, items: [body], terms, quotedDepositCents: 24000 }), env);
+    assert.equal(response.status, 201);
+    const booking = await response.json();
+    const url = new URL(booking.payment_url);
+    assert.equal(booking.deposit_cents, 24000);
+    assert.equal(url.pathname, '/pay/d/' + links['massage-package']);
+    assert.equal(url.searchParams.get('dep'), '24000');
+    assert.equal(url.searchParams.get('tot'), '24000');
+    assert.match(url.searchParams.get('desc'), /Paquete de 6 sesiones/);
+    const canonical = `v2.0.0.${links['massage-package']}.24000.24000.${url.searchParams.get('desc')}`;
+    assert.equal(url.searchParams.get('sig'), createHmac('sha256', 'test-secret').update(canonical).digest('hex'));
+    const row = db.prepare('SELECT * FROM booking_requests WHERE id=?').get(booking.id);
+    assert.equal(row.price_cents, null);
+    assert.equal(row.deposit_cents, 24000);
+    assert.equal(row.payment_total_cents, 24000);
+    assert.equal((await worker.fetch(await eventRequest(booking.id,row.merktop_link_id,4000,4000),env)).status,422);
+    assert.equal((await worker.fetch(await eventRequest(booking.id,row.merktop_link_id,24000,24000),env)).status,200);
+    assert.equal(db.prepare('SELECT payment_status FROM booking_requests WHERE id=?').get(booking.id).payment_status, 'paid');
+    assert.equal(cartTotals(resolveCart([body,{serviceId:'facial-detox'}])).depositCents,28000);
+    assert.equal(cartTotals(resolveCart([{serviceId:'hesed-body-sculpt'}])).depositCents,4000);
+    assert.equal(cartTotals(resolveCart([{serviceId:'brazilian-slim',massagePackage:true}])).depositCents,4000);
+  } finally { globalThis.fetch = original; db.close(); }
+});

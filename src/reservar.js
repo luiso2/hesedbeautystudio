@@ -43,9 +43,13 @@ function priceText(entry, category) {
 const money = (cents) => `US$${(cents / 100).toLocaleString(lang === 'en' ? 'en-US' : 'es-US', { maximumFractionDigits: 2 })}`;
 const totals = () => cartTotals(selectedItems);
 const depositRequired = () => selectedItems.length > 0 && !totals().policyPending;
-// The "n × US$40" breakdown only holds when every service pays the standard deposit.
-const depositText = () => money(totals().depositCents) +
-  (totals().depositCents === selectedItems.length * STANDARD_DEPOSIT_CENTS ? ` (${selectedItems.length} × US$40)` : '');
+function depositText() {
+  const deposit = totals().depositCents;
+  const singlePackage = selectedItems.length === 1 && selectedItems[0].packageDepositSessions;
+  const sessions = singlePackage ||
+    (deposit === selectedItems.length * STANDARD_DEPOSIT_CENTS ? selectedItems.length : 0);
+  return money(deposit) + (sessions ? ` (${sessions} × ${money(STANDARD_DEPOSIT_CENTS)})` : '');
+}
 const fullName = (item) => item.name[lang] + (item.optionName ? ` · ${item.optionName[lang]}` : '');
 const totalText = () => totals().hasUnknown ? (totals().knownCents ? `${money(totals().knownCents)} + ${tr('askPrice')}` : tr('askPrice')) : `${totals().estimated ? tr('from') + ' ' : ''}${money(totals().knownCents)}`;
 
@@ -121,8 +125,12 @@ function packageChoice(item, inPicker = false) {
   input.type = 'checkbox';
   input.checked = !!item.massagePackage;
   input.dataset.packageFor = item.serviceId;
-  input.setAttribute('aria-label', item.name[lang] + ' · ' + bookingTerms[lang].choosePackage);
-  label.append(input, document.createTextNode(bookingTerms[lang].choosePackage));
+  const sessions = byId.get(item.serviceId)?.packageDepositSessions;
+  const choice = sessions
+    ? tr('fixedSessionPackage').replace('{sessions}', sessions).replace('{deposit}', money(sessions * STANDARD_DEPOSIT_CENTS))
+    : bookingTerms[lang].choosePackage;
+  input.setAttribute('aria-label', item.name[lang] + ' · ' + choice);
+  label.append(input, document.createTextNode(choice));
   input.addEventListener('change', () => {
     const index = selectedItems.findIndex(entry => itemKey(entry) === itemKey(item));
     if (index < 0) return;
@@ -394,7 +402,7 @@ $("#booking-wizard").addEventListener("submit", async (event) => {
   button.textContent = tr("sending");
   clearError();
   const payload = {
-    quotedTotalCents: totals().knownCents,
+    quotedTotalCents: totals().knownCents, quotedDepositCents: totals().depositCents,
     items: selectedItems.map(({serviceId, optionId, massagePackage}) => ({serviceId, optionId, massagePackage})), date: $("#booking-date").value, time: $("#booking-time").value,
     name: $("#booking-name").value.trim(), phone: $("#booking-phone").value.trim(),
     email: $("#booking-email").value.trim(), note: $("#booking-note").value.trim(),
@@ -406,6 +414,12 @@ $("#booking-wizard").addEventListener("submit", async (event) => {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
     });
     const result = await response.json();
+    if (result.error === 'deposit_changed') {
+      $("#terms-general").checked = false;
+      $("#terms-package").checked = false;
+      showError('depositChanged');
+      return;
+    }
     if (result.error === 'price_changed') {
       selectedItems = resolveCart(selectedItems);
       updateSummary();

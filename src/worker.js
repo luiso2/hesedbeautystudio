@@ -99,6 +99,11 @@ async function createBooking(request, env) {
   const totals = cartTotals(items);
   if (body.quotedTotalCents !== undefined && body.quotedTotalCents !== totals.knownCents)
     return json({ error: 'price_changed' }, 409);
+  // Old booking tabs did not quote a deposit. Do not issue a higher checkout
+  // for the six-session package unless the customer saw the updated amount.
+  if ((items.some(item => item.packageDepositSessions) || body.quotedDepositCents !== undefined) &&
+      body.quotedDepositCents !== totals.depositCents)
+    return json({ error: 'deposit_changed' }, 409);
   if (totals.policyPending) return json({ error: 'deposit_policy_pending' }, 409);
   const first = items[0];
   const service = catalog.find((entry) => entry.id === first.serviceId);

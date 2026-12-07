@@ -20,9 +20,12 @@ export function resolveCart(input) {
       throw new Error('invalid_service');
     if (item.massagePackage) {
       if (!service.offersMassagePackage) throw new Error('invalid_service');
+      const sessions = service.packageDepositSessions;
       return { serviceId: service.id, optionId: '', name: service.name,
-        optionName: { es: 'Paquete de 6 masajes o más', en: 'Package of 6 or more massages' },
-        ...servicePricing(null, service.category), from: false, massagePackage: true };
+        optionName: sessions ? { es: `Paquete de ${sessions} sesiones`, en: `Package of ${sessions} sessions` }
+          : { es: 'Paquete de 6 masajes o más', en: 'Package of 6 or more massages' },
+        ...servicePricing(null, service.category), from: false, massagePackage: true,
+        ...(sessions && { packageDepositSessions: sessions }) };
     }
     const selected = option || service;
     return { serviceId: service.id, optionId: option?.id || '', name: service.name, optionName: option?.name || null,
@@ -31,8 +34,11 @@ export function resolveCart(input) {
 }
 export const STANDARD_DEPOSIT_CENTS = 4000;
 // When a discount brings a service below the standard deposit, its whole price is paid when booking.
-export const itemDepositCents = (item) => item.price == null
-  ? STANDARD_DEPOSIT_CENTS : Math.min(STANDARD_DEPOSIT_CENTS, Math.round(item.price * 100));
+export const itemDepositCents = (item) => {
+  if (item.massagePackage && item.packageDepositSessions)
+    return item.packageDepositSessions * STANDARD_DEPOSIT_CENTS;
+  return item.price == null ? STANDARD_DEPOSIT_CENTS : Math.min(STANDARD_DEPOSIT_CENTS, Math.round(item.price * 100));
+};
 export function cartTotals(items) {
   const knownCents = items.reduce((sum, item) => sum + (item.price == null ? 0 : Math.round(item.price * 100)), 0);
   const hasUnknown = items.some((item) => item.price == null);
