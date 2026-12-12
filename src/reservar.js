@@ -1,3 +1,4 @@
+import { validEmail } from "./booking-email.js";
 import { translations } from "./booking-translations.js";
 import { servicePricing, quoteDiscount, usdPrice } from './promotion.js';
 import { bookingTerms, TERMS_VERSION } from "./booking-terms.js";
@@ -42,7 +43,7 @@ function priceText(entry, category) {
 }
 const money = (cents) => `US$${(cents / 100).toLocaleString(lang === 'en' ? 'en-US' : 'es-US', { maximumFractionDigits: 2 })}`;
 const totals = () => cartTotals(selectedItems);
-const depositRequired = () => selectedItems.length > 0 && !totals().policyPending;
+const depositRequired = () => selectedItems.length > 0;
 function depositText() {
   const deposit = totals().depositCents;
   const singlePackage = selectedItems.length === 1 && selectedItems[0].packageDepositSessions;
@@ -220,7 +221,7 @@ function updateSummary() {
   });
   const total = document.createElement('p'); total.className = 'booking-summary__price'; total.textContent = `${tr('total')}: ${totalText()}`; root.append(total);
   const deposit = document.createElement('p'); deposit.className = 'booking-summary__deposit'; deposit.textContent = `${tr('depositLabel')}: ${depositText()}`; root.append(deposit);
-  const pending = document.createElement('p'); pending.className = 'booking-summary__pending'; pending.textContent = tr(totals().policyPending ? 'lowPricePending' : 'depositPending'); root.append(pending);
+  const pending = document.createElement('p'); pending.className = 'booking-summary__pending'; pending.textContent = tr('depositPending'); root.append(pending);
   if ($('#booking-date').value && $('#booking-time').value) {
     const when = document.createElement('p'); when.className = 'booking-summary__when'; when.textContent = `${$('#booking-date').value} · ${$('#booking-time').value} (Miami)`; root.append(when);
   }
@@ -264,7 +265,6 @@ function showStep(next, focus = true) {
 
 function validStep() {
   if (step === 1 && !selectedItems.length) { showError('selectServiceError'); $('#booking-add').focus(); return false; }
-  if (step === 1 && totals().policyPending) { showError('lowPricePending'); return false; }
   if (step === 2) {
     const date = $("#booking-date");
     const time = $("#booking-time");
@@ -277,8 +277,9 @@ function validStep() {
     const email = $("#booking-email");
     const validPhone = /^[+()\d\s.-]{10,30}$/.test(phone.value.trim()) &&
       phone.value.replace(/\D/g, "").length >= 10;
-    if (name.value.trim().length < 2 || !validPhone || !email.checkValidity())
-      return showError("detailsError"), (name.value.trim().length < 2 ? name : !validPhone ? phone : email).focus(), false;
+    if (!email.checkValidity() || !validEmail(email.value.trim())) return showError("emailError"), email.focus(), false;
+    if (name.value.trim().length < 2 || !validPhone)
+      return showError("detailsError"), (name.value.trim().length < 2 ? name : phone).focus(), false;
     if (!$("#booking-consent").checked) return showError("consentError"), $("#booking-consent").focus(), false;
   }
   return true;
@@ -306,6 +307,7 @@ function renderReview() {
     [tr('total'), totalText()],
     [tr('depositLabel'), depositText()],
     [tr("preferred"), `${$("#booking-date").value} · ${$("#booking-time").value} (Miami)`],
+    [tr("email"), $("#booking-email").value.trim()],
     [tr("contact"), `${$("#booking-name").value.trim()} · ${$("#booking-phone").value.trim()}`],
   ];
   const root = $("#booking-review");
@@ -397,7 +399,6 @@ $("#booking-wizard").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (step !== 4) return;
   if (!selectedItems.length) { showStep(1); showError('selectServiceError'); return; }
-  if (totals().policyPending) { showError('lowPricePending'); return; }
   const missing = $(".booking-terms input:required:not(:checked)");
   if (missing) {
     showError("required");
@@ -431,6 +432,12 @@ $("#booking-wizard").addEventListener("submit", async (event) => {
       selectedItems = resolveCart(selectedItems);
       updateSummary();
       showError('priceChanged');
+      return;
+    }
+    if (result.error === "invalid_email") {
+      showStep(3);
+      showError("emailError");
+      $("#booking-email").focus();
       return;
     }
     if (!response.ok) throw new Error(result.error === "rate_limited" ? "rateLimited" :

@@ -447,7 +447,7 @@ Object.assign(EN, {
   "booking.time": "Preferred time · Miami",
   "booking.name": "Full name",
   "booking.phone": "WhatsApp or phone",
-  "booking.email": "Email · optional",
+  "booking.email": "Email",
   "booking.note": "Anything we should know · optional",
   "booking.consent": "I agree that María Hesed may use these details to contact me about this request.",
   "booking.pending": "The appointment and the price of treatments without a published amount will be confirmed personally. No payment is taken now.",

@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { createHmac } from 'node:crypto';
 import { servicePricing } from '../src/promotion.js';
+import { flushBookingMail } from '../src/booking-mail.js';
 import worker from '../src/worker.js';
 import { resolveCart, cartTotals } from '../src/booking-cart.js';
 import { TERMS_VERSION, bookingTerms } from '../src/booking-terms.js';
@@ -12,17 +13,17 @@ import catalog from '../src/booking-catalog.json' with {type:'json'};
 
 function setup() {
   const db = new DatabaseSync(':memory:');
-  for (const file of ['0001_booking_requests','0002_merktop_deposits','0003_multi_service_reviews','0004_google_review_link','0005_booking_terms']) db.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url),'utf8'));
+  for (const file of ['0001_booking_requests','0002_merktop_deposits','0003_multi_service_reviews','0004_google_review_link','0005_booking_terms','0008_booking_mail']) db.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url),'utf8'));
   const env = { BOOKING_ADMIN_TOKEN:'test-admin', MERKTOP_SITE_READ_KEY:'test-read', MERKTOP_WEBHOOK_SECRET:'test-secret',
-    BOOKINGS_DB:{prepare(sql){const stmt=db.prepare(sql);let args=[];const api={bind(...values){args=values;return api},async first(){return stmt.get(...args)||null},async all(){return {results:stmt.all(...args)}},async run(){return {meta:{changes:Number(stmt.run(...args).changes)}}}};return api}} };
+    BOOKINGS_DB:{async batch(statements){const results=[]; for(const stmt of statements) results.push(await stmt.run()); return results;},prepare(sql){const stmt=db.prepare(sql);let args=[];const api={bind(...values){args=values;return api},async first(){return stmt.get(...args)||null},async all(){return {results:stmt.all(...args)}},async run(){return {meta:{changes:Number(stmt.run(...args).changes)}}}};return api}} };
   return {db,env};
 }
 const base='https://mariahesed.com';
 const req=(path,body,admin=false,method='POST')=>new Request(base+path,{method,headers:{'Content-Type':'application/json',Origin:base,...(admin?{Authorization:'Bearer test-admin'}:{})},body:body===undefined?undefined:JSON.stringify(body)});
-const fields={date:new Date(Date.now()+86400000).toISOString().slice(0,10),time:'10:00',name:'Test Client',phone:'2025550123',consent:'on',terms:{version:TERMS_VERSION,language:'es',general:true}};
+const fields={date:new Date(Date.now()+86400000).toISOString().slice(0,10),time:'10:00',name:'Test Client',phone:'2025550123',email:'client@example.org',consent:'on',terms:{version:TERMS_VERSION,language:'es',general:true}};
 function mockConfig() {
   const link = (id, description, price, reservationMode) => ({
-    link_id: id, description, deposit_amount: 4000, total_amount: reservationMode ? 4000 : price * 100,
+    link_id: id, description, deposit_amount: reservationMode ? 4000 : Math.min(4000,price*100), total_amount: reservationMode ? 4000 : price * 100,
     currency: 'usd', reservation_mode: reservationMode, pay_url: `https://payments.merktop.com/pay/d/${id}`,
   });
   const services = [link(links['massage-package'], 'Paquete de masajes (6 sesiones o más)', null, true)];
@@ -64,22 +65,28 @@ test('mixed quoted/from-price services collect per-service deposits without asse
   const {db,env}=setup();const original=globalThis.fetch;globalThis.fetch=async()=>mockConfig();
   try{const response=await worker.fetch(req('/api/bookings',{...fields,items:[{serviceId:'facial-detox'},{serviceId:'fibroblast-parpado'}]}),env);assert.equal(response.status,201);const b=await response.json();const u=new URL(b.payment_url);assert.equal(u.searchParams.get('dep'),'8000');assert.equal(u.searchParams.get('tot'),'8000');const row=db.prepare('SELECT * FROM booking_requests WHERE id=?').get(b.id);assert.equal(row.price_cents,null);assert.equal(row.price_from,1)}finally{globalThis.fetch=original;db.close()}
 });
-test('services published below the deposit still stop for María; the deposit never exceeds a price', async t => {
+test('the deposit never exceeds the discounted price, including all waxing areas', async t => {
   for (const service of catalog) for (const entry of service.options || [service]) {
     if (entry.price == null) continue;
     const item = resolveCart([{ serviceId: service.id, ...(service.options ? { optionId: entry.id } : {}) }])[0];
     const totals = cartTotals([item]);
-    assert.equal(totals.policyPending, entry.price < 40, `${service.id}/${entry.id || ''}`);
     assert.equal(totals.depositCents, Math.min(4000, Math.round(item.price * 100)));
     assert.ok(totals.depositCents <= totals.paymentTotalCents);
   }
-  // Upper lip is published at US$10: no web charge, exactly as before.
   const { db, env } = setup();
-  const r = await worker.fetch(req('/api/bookings', { ...fields, items: [{ serviceId: 'depilacion-cera', optionId: 'area-2' }] }), env);
-  assert.equal(r.status, 409);
-  assert.equal((await r.json()).error, 'deposit_policy_pending');
-  assert.equal(db.prepare('SELECT COUNT(*) n FROM booking_requests').get().n, 0);
-  db.close();
+  const original = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => mockConfig();
+    const wax = {serviceId:'depilacion-cera',optionId:'area-2'};
+    for (const [items,dep,total] of [[[wax],700,700], [[wax,{serviceId:'facial-detox'}],4700,11325]]) {
+      const r = await worker.fetch(req('/api/bookings', {...fields,items}),env);
+      assert.equal(r.status,201);
+      const url = new URL((await r.json()).payment_url);
+      assert.equal(url.pathname, '/pay/d/'+links['depilacion-cera/area-2']);
+      assert.equal(+url.searchParams.get('dep'),dep);
+      assert.equal(+url.searchParams.get('tot'),total);
+    }
+  } finally { globalThis.fetch=original;db.close(); }
 });
 test('only the admin can enable a Google composer, which replaces local reviews and personal invitations', async () => {
   const { db, env } = setup();
@@ -285,4 +292,139 @@ test('Hesed Body Sculpt six-session package signs US$240 and requires the displa
     assert.equal(cartTotals(resolveCart([{serviceId:'hesed-body-sculpt'}])).depositCents,4000);
     assert.equal(cartTotals(resolveCart([{serviceId:'brazilian-slim',massagePackage:true}])).depositCents,4000);
   } finally { globalThis.fetch = original; db.close(); }
+});
+
+function mailSetup() {
+  const { env, db } = setup();
+  Object.assign(env,{
+    BOOKING_MAIL_KEY:"fake", BOOKING_MAIL_FROM:"Studio <studio@example.org>", BOOKING_STUDIO_EMAIL:"owner@example.org"
+  });
+  const sent = [], tasks = [], original = globalThis.fetch;
+  const ctx = {waitUntil(task) { tasks.push(task); }};
+  globalThis.fetch = async (url,init) => {
+    if (String(url).endsWith('/pub/site-config')) return mockConfig();
+    assert.equal(url,'https://api.resend.com/emails');
+    sent.push({...JSON.parse(init.body), key:init.headers['Idempotency-Key']});
+    return Response.json({id:'mail-'+sent.length});
+  };
+  const book = async (data={}) => {
+    const r=await worker.fetch(req('/api/bookings',{...fields,items:[{serviceId:'facial-detox'}],...data}),env,ctx);
+    assert.equal(r.status,201);
+    await Promise.all(tasks);
+    return r.json();
+  };
+  const fire = async (type,data,signature=true) => {
+    const timestamp=Math.floor(Date.now()/1000);
+    const event={id:'evt_'+crypto.randomUUID().replaceAll('-',''),created:timestamp,type,data};
+    const body=JSON.stringify(event);
+    const hash=createHmac('sha256',signature?env.MERKTOP_WEBHOOK_SECRET:'not-valid').update(timestamp+'.'+body).digest('hex');
+    const r=await worker.fetch(new Request(base+'/api/merktop/webhook',{method:'POST',body,headers:{
+      'merktop-event-id':event.id,'merktop-signature':`t=${timestamp},v1=${hash}`
+    }}),env,ctx);
+    await Promise.all(tasks);
+    return r.status;
+  };
+  return {env,db,ctx,sent,tasks,book,fire,close(){globalThis.fetch=original;db.close();}};
+}
+
+test('invalid or missing email never creates a request or a payment',async()=>{
+  const {env,db}=setup();
+  try{
+    for(const email of [undefined,'','test@localhost','a@b.com,c@d.com','a..b@test.org','name@test.io\nbcc@test.io']){
+      const r=await worker.fetch(req('/api/bookings',{...fields,email,serviceId:'facial-detox'}),env);
+      assert.equal(r.status,400);
+      assert.equal((await r.json()).error,'invalid_email');
+    }
+    assert.equal(db.prepare('SELECT count(*) n FROM booking_requests').get().n,0);
+  }finally{db.close()}
+});
+
+test('request, verified payment and actual confirmation have separate bilingual emails for both recipients',async()=>{
+  const {env,db,ctx,sent,book,fire,tasks,close}=mailSetup();
+  try{
+    const {id}=await book({terms:{...fields.terms,language:"en"},name:"Test <em>Client</em>",note:"Private notes"});
+    assert.equal(sent.length,2);
+    const customer=sent.find(m=>m.to[0]===fields.email),studio=sent.find(m=>m.to[0]===env.BOOKING_STUDIO_EMAIL);
+    assert.match(customer.subject,/Request received/);
+    assert.match(customer.text,/10:00 \(Miami\)/);
+    assert.match(customer.text,/US\$106.25/);
+    assert.match(studio.subject,/Nueva solicitud/);
+    assert.match(studio.html,/&lt;em&gt;/);
+    assert.ok(!sent.some(m=>m.html.includes('Private notes')||m.text.includes('sig=')||m.to.length!==1));
+    const data={ref:id,deposit_id:'deposit_a',link_id:links['facial-detox'],currency:'usd',amount_paid:4000,amount_total:10625};
+    assert.equal(await fire('deposit.paid',data,false),401);
+    assert.equal(await fire('deposit.paid',{...data,amount_paid:1}),422);
+    assert.equal(sent.length,2);
+    for(let i=0;i<2;i++)assert.equal(await fire('deposit.paid',data),200);
+    assert.equal(sent.length,4);
+    assert.ok(sent.slice(2).every(m=>m.text.includes('US$40.00')&&!m.subject.includes('confirmed')));
+    for(let i=0;i<2;i++){
+      const res=await worker.fetch(req('/api/admin/bookings/'+id,{status:'confirmed'},true,'PATCH'),env,ctx);
+      assert.equal(res.status,200);await Promise.all(tasks);
+    }
+    assert.equal(sent.length,6);
+    assert.match(sent.find(m=>m.subject.startsWith('Appointment confirmed')).text,/Miami/);
+    for(const [kind,changes] of [['balance_charged',{amount_balance:6625}],['extra_charged',{extra_amount:500,extra_pi_id:'pi_a'}],['refunded',{refund_amount:4000,refund_id:'re_a'}]]){
+      for(let i=0;i<2;i++)assert.equal(await fire('deposit.'+kind,{...data,...changes}),200);
+    }
+    assert.equal(await fire('deposit.paid',data),200);
+    assert.equal(db.prepare('SELECT payment_status FROM booking_requests').get().payment_status,'refunded');
+    assert.equal(sent.length,12);
+    assert.equal(new Set(sent.map(m=>m.key)).size,12);
+    assert.ok(sent[6].text.includes('US$66.25')&&sent[8].text.includes('US$5.00'));
+    const admin=await worker.fetch(req('/api/admin/bookings',undefined,true,'GET'),env);
+    assert.equal((await admin.json()).bookings[0].mail.filter(m=>m.accepted_at).length,12);
+  }finally{close()}
+});
+
+test('gift purchases and direct Merktop links notify both parties without exposing gift codes',async()=>{
+  const {sent,fire,close}=mailSetup();
+  try {
+    const data={link_id:'gift_card',deposit_id:'gc-test',currency:'usd',customer_email:fields.email,
+      status:'active',amount_total:6700,amount_paid:6700,ref:'SECRET-GIFT-CODE'};
+    assert.equal(await fire('deposit.paid',data),200);
+    assert.equal(await fire('deposit.paid',data),200);
+    assert.equal(sent.length,2);
+    assert.ok(sent.every(m=>m.text.includes('US$67.00')&&!JSON.stringify(m).includes(data.ref)));
+    assert.equal(await fire('deposit.paid',{...data,link_id:links['facial-detox'],deposit_id:'direct',ref:null}),200);
+    assert.equal(sent.length,4);
+  } finally {close()}
+});
+
+test('a provider outage retries just the failed recipient, with the same idempotency key, even in competing sweeps',async()=>{
+  const {db,env,sent,close}=mailSetup();
+  try {
+    const response=await worker.fetch(req('/api/bookings',{...fields,serviceId:'facial-detox'}),env);
+    assert.equal(response.status,201);
+    let key;
+    const flaky=async(url,init)=>{
+      if(JSON.parse(init.body).to[0]===fields.email){
+        key=init.headers['Idempotency-Key'];return new Response(null,{status:503});
+      }
+      return globalThis.fetch(url,init);
+    };
+    await Promise.all([flushBookingMail(env,null,flaky),flushBookingMail(env,null,flaky)]);
+    assert.equal(sent.length,1);
+    assert.equal(db.prepare('SELECT last_error FROM booking_mail WHERE accepted_at IS NULL').get().last_error,'provider_503');
+    db.exec('UPDATE booking_mail SET retry_at=0');
+    await Promise.all([flushBookingMail(env),flushBookingMail(env)]);
+    assert.equal(sent.length,2);
+    assert.equal(sent[1].key,key);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM booking_mail WHERE accepted_at IS NULL').get().n,0);
+  } finally {close()}
+});
+
+test('bursts are rejected before requesting a link or queuing any email', async () => {
+  const {db, env} = setup();
+  try {
+    const request = req('/api/bookings', {...fields, serviceId:'facial-detox'});
+    request.headers.set('CF-Connecting-IP','192.0.2.12');
+    env.BOOKING_SUBMIT_LIMIT = {async limit({key}) {
+      assert.equal(key,'192.0.2.12');
+      return {success:false};
+    }};
+    const response = await worker.fetch(request, env);
+    assert.equal(response.status,429);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM booking_mail').get().n,0);
+  } finally {db.close();}
 });

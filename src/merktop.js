@@ -14,7 +14,7 @@ export function paymentLinkKey(service, option) {
 
 export function eligibleForDeposit(selected) {
   return selected.price == null || selected.from ||
-    (Number.isInteger(selected.price) && selected.price >= 40);
+    (Number.isFinite(selected.price) && selected.price >= 0.5);
 }
 
 export async function findDepositLink(env, description, priceCents, reservationMode = false, catalogKey = null) {
@@ -36,7 +36,7 @@ export async function findDepositLink(env, description, priceCents, reservationM
       !config.business.merchant_ready || config.business.bookings_paused)
     throw new Error("merktop_merchant_unavailable");
   const matchesAmount = (entry) =>
-    entry.deposit_amount === 4000 &&
+    entry.deposit_amount === (reservationMode ? 4000 : Math.min(4000, priceCents)) &&
     entry.total_amount === (reservationMode ? 4000 : priceCents) &&
     entry.currency === "usd" &&
     entry.reservation_mode === reservationMode;

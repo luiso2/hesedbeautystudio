@@ -3,8 +3,15 @@
   "name": "hesedbeautystudio",
   "compatibility_date": "2026-09-17",
   "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "BOOKING_MAIL_FROM": "María Hesed <reservas@merktop.com>",
+    "BOOKING_STUDIO_EMAIL": "maria.rangel.asesor@gmail.com"
+  },
   "triggers": { "crons": ["*/10 * * * *"] },
-  "ratelimits": [{ "name": "LOYALTY_ENROLL_LIMIT", "namespace_id": "1006", "simple": { "limit": 30, "period": 60 } }],
+  "ratelimits": [
+    { "name": "LOYALTY_ENROLL_LIMIT", "namespace_id": "1006", "simple": { "limit": 30, "period": 60 } },
+    { "name": "BOOKING_SUBMIT_LIMIT", "namespace_id": "1007", "simple": { "limit": 20, "period": 60 } }
+  ],
   "main": "src/worker.js",
   "dev": { "host": "localhost" },
   "observability": {

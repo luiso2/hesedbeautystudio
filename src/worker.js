@@ -1,3 +1,5 @@
+import { validEmail } from "./booking-email.js";
+import { scheduleMail, flushBookingMail } from "./booking-mail.js";
 import { dispatchFollowups } from "./loyalty-followups.js";
 import { loyaltyRoute, flushLoyalty } from "./loyalty.js";
 import { facialOffer, otherServicesOffer, usdPrice } from './promotion.js';
@@ -84,7 +86,7 @@ function authorized(request, secret) {
   return difference === 0;
 }
 
-async function createBooking(request, env) {
+async function createBooking(request, env, ctx) {
   const origin = request.headers.get("origin");
   if (origin && origin !== new URL(request.url).origin)
     return json({ error: "invalid_origin" }, 403);
@@ -104,7 +106,6 @@ async function createBooking(request, env) {
   if ((items.some(item => item.packageDepositSessions) || body.quotedDepositCents !== undefined) &&
       body.quotedDepositCents !== totals.depositCents)
     return json({ error: 'deposit_changed' }, 409);
-  if (totals.policyPending) return json({ error: 'deposit_policy_pending' }, 409);
   const first = items[0];
   const service = catalog.find((entry) => entry.id === first.serviceId);
   const option = service.options?.find((entry) => entry.id === first.optionId);
@@ -113,7 +114,8 @@ async function createBooking(request, env) {
   const time = body.time;
   const name = clean(body.name, 100);
   const phone = clean(body.phone, 30);
-  const email = clean(body.email, 150);
+  const email = typeof body.email === "string" ? body.email.trim() : "";
+  if (!validEmail(email)) return json({ error: "invalid_email" }, 400);
   const note = clean(body.note, 600);
   if (
     !validDate(date) ||
@@ -122,8 +124,7 @@ async function createBooking(request, env) {
     name.length < 2 ||
     !/^[+()\d\s.-]{10,30}$/.test(phone) ||
     phone.replace(/\D/g, "").length < 10 ||
-    body.consent !== "on" ||
-    (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    body.consent !== "on"
   ) return json({ error: "invalid_fields" }, 400);
 
   let acceptedTerms;
@@ -132,9 +133,14 @@ async function createBooking(request, env) {
   } catch (error) {
     return json({ error: error.message }, 400);
   }
+  // Limit bursts of transactional mail even if a bot rotates contact details.
+  const ip = request.headers.get("CF-Connecting-IP");
+  if (ip && env.BOOKING_SUBMIT_LIMIT && !(await env.BOOKING_SUBMIT_LIMIT.limit({ key: ip })).success)
+    return json({ error: "rate_limited" }, 429);
   const recent = await env.BOOKINGS_DB.prepare(
-    "SELECT COUNT(*) AS count FROM booking_requests WHERE customer_phone = ? AND created_at > datetime('now', '-1 hour')",
-  ).bind(phone).first();
+    `SELECT COUNT(*) AS count FROM booking_requests WHERE (customer_phone=? OR customer_email=? COLLATE NOCASE)
+      AND created_at > datetime('now', '-1 hour')`,
+  ).bind(phone,email).first();
   if (recent?.count >= 3) return json({ error: "rate_limited" }, 429);
 
   const id = crypto.randomUUID();
@@ -179,58 +185,91 @@ async function createBooking(request, env) {
     time,
     name,
     phone,
-    email || null,
+    email,
     note || null,
-    payment?.id || null,
-    payment ? "awaiting_payment" : "not_started",
+    payment.id,
+    "awaiting_payment",
     JSON.stringify(items), totals.depositCents, totals.paymentTotalCents, JSON.stringify(acceptedTerms),
   ).run();
-  if (payment) {
-    payment.url.searchParams.set("ref", id);
-    return json({ id, status: "pending", payment_url: payment.url.toString(), deposit_cents: totals.depositCents }, 201);
-  }
-  return json({ id, status: "pending" }, 201);
+  scheduleMail(ctx, env, id);
+  payment.url.searchParams.set("ref", id);
+  return json({ id, status: "pending", payment_url: payment.url.toString(), deposit_cents: totals.depositCents }, 201);
 }
 
-async function merktopWebhook(request, env) {
+async function merktopWebhook(request, env, ctx) {
   if (!env.MERKTOP_WEBHOOK_SECRET) return json({ error: "not_configured" }, 503);
   const event = await verifyMerktopEvent(request, env.MERKTOP_WEBHOOK_SECRET);
   if (!event) return json({ error: "invalid_signature" }, 401);
   if (event.type === "ping") return json({ ok: true });
-  if (!["deposit.paid", "deposit.refunded", "deposit.expired"].includes(event.type))
-    return json({ ok: true, ignored: true });
-  const data = event.data;
-  if (typeof data.ref !== "string" || !/^[0-9a-f-]{36}$/.test(data.ref) ||
-      typeof data.link_id !== "string" || typeof data.deposit_id !== "string")
-    return json({ ok: true, ignored: true });
-  const booking = await env.BOOKINGS_DB.prepare(
+  const ignored = () => json({ ok: true, ignored: true });
+  const mismatch = () => json({ error: "payment_mismatch" }, 422);
+  const { data, type } = event;
+  const db = env.BOOKINGS_DB;
+  const isId = value => typeof value === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
+  if (!isId(data.deposit_id) || !isId(data.link_id)) return ignored();
+  const validAmount = value => Number.isSafeInteger(value) && value > 0;
+  // Never use a Gift Card's redeemable code as a booking reference or in an email.
+  const gift = data.link_id === "gift_card";
+  const direct = gift || !data.ref;
+  const extra = type === "deposit.extra_charged";
+  const refund = type === "deposit.refunded";
+  const balance = type === "deposit.balance_charged";
+  const paid = type === "deposit.paid";
+  if (!paid && !balance && !extra && !refund && type !== "deposit.expired") return ignored();
+  if (gift && (!paid || data.status !== "active")) return ignored();
+  const amount = extra ? data.extra_amount : balance ? data.amount_balance :
+    refund ? data.refund_amount : data.amount_paid;
+  if (type !== "deposit.expired" && (data.currency !== "usd" || !validAmount(amount))) return mismatch();
+  const kind = gift ? "gift" : refund ? "refunded" : extra ? "extra" : balance ? "balance" : "payment";
+  const transaction = extra ? data.extra_pi_id : refund ? data.refund_id : data.deposit_id;
+  const eventKey = kind + "/" + (isId(transaction) ? transaction : event.id);
+  const notice = (bookingId, email) => db.prepare(`INSERT OR IGNORE INTO booking_notices
+    (event_key,booking_id,kind,amount_cents,checkout_email) VALUES (?,?,?,?,?)`)
+    .bind(eventKey,bookingId,kind,amount,email);
+
+  if (direct) {
+    if (type === "deposit.expired") return ignored();
+    if (gift && data.amount_total !== amount) return mismatch();
+    await notice(null, validEmail(data.customer_email) ? data.customer_email : null).run();
+    scheduleMail(ctx, env, eventKey);
+    return json({ ok: true });
+  }
+  if (typeof data.ref !== "string" || !/^[0-9a-f-]{36}$/.test(data.ref)) return ignored();
+  const booking = await db.prepare(
     "SELECT merktop_link_id, merktop_deposit_id, price_cents, price_from, deposit_cents, payment_total_cents FROM booking_requests WHERE id = ?",
   ).bind(data.ref).first();
-  if (!booking || booking.merktop_link_id !== data.link_id)
-    return json({ ok: true, ignored: true });
-  if (event.type === "deposit.paid") {
+  if (!booking || booking.merktop_link_id !== data.link_id) return ignored();
+  if (paid) {
     const expectedTotal = booking.payment_total_cents ?? (booking.price_cents == null || booking.price_from ? 4000 : booking.price_cents);
-    if (data.currency !== "usd" || data.amount_paid !== booking.deposit_cents ||
-        data.amount_total !== expectedTotal) return json({ error: "payment_mismatch" }, 422);
-    await env.BOOKINGS_DB.prepare(
-      `UPDATE booking_requests SET payment_status = 'paid', merktop_deposit_id = ?,
-       payment_event_at = ?, updated_at = CURRENT_TIMESTAMP
-       WHERE id = ? AND merktop_link_id = ? AND
-       (merktop_deposit_id IS NULL OR merktop_deposit_id = ?) AND
-       (payment_event_at IS NULL OR payment_event_at <= ?)`,
+    if (amount !== booking.deposit_cents || data.amount_total !== expectedTotal) return mismatch();
+    // The D1 trigger queues mail only on the first successful transition.
+    await db.prepare(
+      `UPDATE booking_requests SET payment_status='paid', merktop_deposit_id=?,
+       payment_event_at=?, updated_at=CURRENT_TIMESTAMP
+       WHERE id=? AND merktop_link_id=? AND payment_status IN ('awaiting_payment','not_started')
+       AND (merktop_deposit_id IS NULL OR merktop_deposit_id=?)
+       AND (payment_event_at IS NULL OR payment_event_at<=?)`,
     ).bind(data.deposit_id, event.created, data.ref, data.link_id, data.deposit_id, event.created).run();
-  } else if (booking.merktop_deposit_id === data.deposit_id) {
-    const status = event.type === "deposit.refunded" ? "refunded" : "expired";
-    await env.BOOKINGS_DB.prepare(
-      `UPDATE booking_requests SET payment_status = ?, payment_event_at = ?, updated_at = CURRENT_TIMESTAMP
-       WHERE id = ? AND merktop_deposit_id = ? AND
-       (payment_event_at IS NULL OR payment_event_at <= ?)`,
-    ).bind(status, event.created, data.ref, data.deposit_id, event.created).run();
+  } else {
+    // A later event may be delivered before the original deposit. Ask Merktop to retry.
+    if (!booking.merktop_deposit_id) return json({ error: "waiting_for_deposit" }, 503);
+    if (booking.merktop_deposit_id !== data.deposit_id) return ignored();
+    if (balance || extra) {
+      await notice(data.ref, null).run();
+    } else {
+      const update = db.prepare(`UPDATE booking_requests SET payment_status=?, payment_event_at=?,
+        updated_at=CURRENT_TIMESTAMP WHERE id=? AND merktop_deposit_id=? AND payment_status!='refunded'
+        AND (payment_event_at IS NULL OR payment_event_at<=?)`)
+        .bind(refund ? "refunded" : "expired",event.created,data.ref,data.deposit_id,event.created);
+      if (refund) await db.batch([update, notice(data.ref, null)]);
+      else await update.run();
+    }
   }
+  scheduleMail(ctx, env, data.ref);
   return json({ ok: true });
 }
 
-async function adminBookings(request, env, url) {
+async function adminBookings(request, env, url, ctx) {
   if (!env.BOOKING_ADMIN_TOKEN) return json({ error: "not_configured" }, 503);
   if (!authorized(request, env.BOOKING_ADMIN_TOKEN))
     return json({ error: "unauthorized" }, 401);
@@ -244,7 +283,13 @@ async function adminBookings(request, env, url) {
       : env.BOOKINGS_DB.prepare("SELECT * FROM booking_requests ORDER BY created_at DESC LIMIT 200");
     const { results } = await statement.all();
     const reviewUrl = await googleReviewUrl(env);
+    const { results: mail } = await env.BOOKINGS_DB.prepare(`
+      SELECT n.booking_id, n.kind, j.audience, j.attempts, j.accepted_at, j.last_error
+      FROM booking_notices n JOIN booking_mail j ON j.event_key=n.event_key
+      WHERE n.booking_id IN (SELECT id FROM booking_requests WHERE (? IS NULL OR status=?)
+        ORDER BY created_at DESC LIMIT 200) ORDER BY j.id DESC`).bind(status,status).all();
     for (const row of results) {
+      row.mail = mail.filter(job => job.booking_id === row.id);
       if (row.completed_at) row.review_url = reviewUrl;
     }
     return json({ bookings: results });
@@ -260,6 +305,7 @@ async function adminBookings(request, env, url) {
         "UPDATE booking_requests SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
       ).bind(body.status, match[1]).run();
       if (!result.meta.changes) return json({ error: "not_found" }, 404);
+      scheduleMail(ctx, env, match[1]);
       return json({ id: match[1], status: body.status });
     } catch (error) {
       if (String(error).includes("UNIQUE constraint failed"))
@@ -271,7 +317,7 @@ async function adminBookings(request, env, url) {
 }
 
 export default {
-  async scheduled(_event, env) { await Promise.all([flushLoyalty(env), dispatchFollowups(env)]); },
+  async scheduled(_event, env) { await Promise.all([flushBookingMail(env), flushLoyalty(env), dispatchFollowups(env)]); },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.hostname === "www.mariahesed.com" || (url.hostname === "mariahesed.com" && url.protocol === "http:")) {
@@ -303,14 +349,14 @@ export default {
       const reviewResponse = await reviewRoutes(request, env, url, { json, readBody, authorized, clean, miamiToday });
       if (reviewResponse) return reviewResponse;
       if (url.pathname === "/api/bookings" && request.method === "POST")
-        return await createBooking(request, env);
+        return await createBooking(request, env, ctx);
       if (url.pathname === "/api/merktop/webhook" && request.method === "POST")
-        return await merktopWebhook(request, env);
+        return await merktopWebhook(request, env, ctx);
       if (url.pathname.startsWith("/api/admin/bookings"))
-        return await adminBookings(request, env, url);
+        return await adminBookings(request, env, url, ctx);
       return json({ error: "not_found" }, 404);
     } catch (error) {
-      console.error(JSON.stringify({ event: "booking_api_error", path: url.pathname, message: String(error) }));
+      console.error(JSON.stringify({ event: "booking_api_error", path: url.pathname, type: error.name }));
       return json({ error: "server_error" }, 500);
     }
   },

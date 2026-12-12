@@ -15,7 +15,7 @@ for (const [optionId, total] of Object.entries(prices)) {
     const item = resolveCart([{ serviceId, optionId, price: 1 }])[0];
     assert.equal(item.price * 100, total);
     assert.equal(item.promotion, null);
-    assert.deepEqual(cartTotals([item]), { knownCents: total, hasUnknown: false, estimated: false, policyPending: false, depositCents: 4000, paymentTotalCents: total });
+    assert.deepEqual(cartTotals([item]), { knownCents: total, hasUnknown: false, estimated: false, depositCents: 4000, paymentTotalCents: total });
   });
 }
 test("el carrito rechaza zonas ajenas y conserva los descuentos anteriores", () => {

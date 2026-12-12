@@ -7,9 +7,9 @@ import catalog from "../src/booking-catalog.json" with { type: "json" };
 const businessId = "aaeee082-a486-4bee-a1f2-c736d45e6a10";
 const payUrl = "https://payments.merktop.com/pay/d/example-link";
 
-test("fixed and unpriced services request a deposit, but prices below $40 do not", () => {
+test("fixed, low-priced and unpriced services have a payment link", () => {
   assert.equal(eligibleForDeposit({ price: 85 }), true);
-  assert.equal(eligibleForDeposit({ price: 30 }), false);
+  assert.equal(eligibleForDeposit({ price: 30 }), true);
   assert.equal(eligibleForDeposit({ price: 300, from: true }), true);
   assert.equal(eligibleForDeposit({ price: null }), true);
   assert.equal(paymentDescription({ name: { es: "Fibroblast" } }, { name: { es: "Frente" } }), "Fibroblast · Frente");

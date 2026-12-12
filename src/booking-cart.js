@@ -43,9 +43,7 @@ export function cartTotals(items) {
   const knownCents = items.reduce((sum, item) => sum + (item.price == null ? 0 : Math.round(item.price * 100)), 0);
   const hasUnknown = items.some((item) => item.price == null);
   const estimated = hasUnknown || items.some((item) => item.from);
-  // Services published below the deposit have no payment link; those carts still go through María.
-  const policyPending = items.some((item) => item.price != null && (item.basePrice ?? item.price) < 40);
   const depositCents = items.reduce((sum, item) => sum + itemDepositCents(item), 0);
-  return { knownCents, hasUnknown, estimated, policyPending, depositCents,
+  return { knownCents, hasUnknown, estimated, depositCents,
     paymentTotalCents: estimated ? depositCents : knownCents };
 }

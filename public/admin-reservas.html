@@ -27,7 +27,7 @@
   <main>
     <p class="eyebrow">MARÍA HESED · ESTÉTICA AVANZADA</p>
     <h1>Solicitudes de reserva</h1>
-    <p>Revisa las preferencias de cada cliente, confirma disponibilidad y responde por WhatsApp. Confirmar aquí no envía un mensaje automáticamente.</p>
+    <p>Revisa las preferencias de cada cliente, confirma disponibilidad y responde por WhatsApp. Cada cambio de estado genera un aviso por correo.</p>
     <section class="panel" id="login-panel">
       <form id="login-form">
         <label for="key">Clave de administración</label>
@@ -89,6 +89,20 @@
         if (terms.massagePackage) {
           details.append(line('Paquetes', items.filter(item => item.massagePackage).map(item => item.name.es).join(', ')),
             line('Vigencia', terms.massagePackage.terms), line('Casilla aceptada', terms.massagePackage.acceptance));
+        }
+        article.append(details);
+      }
+      if (row.mail?.length) {
+        const details=document.createElement('details');
+        const summary=document.createElement('summary');
+        const queued=row.mail.filter(job=>!job.accepted_at);
+        summary.textContent=queued.length ? 'Correos pendientes · '+queued.length : 'Correos enviados al proveedor';
+        details.append(summary);
+        const types={request:'Solicitud',paid:'Pago de reserva',refunded:'Reembolso',extra:'Cobro adicional',balance:'Saldo'};
+        for(const job of row.mail){
+          const who=job.audience==='studio'?'María':'Cliente';
+          const state=job.accepted_at?'Aceptado por el proveedor':job.last_error?'Reintentando envío':'En cola';
+          details.append(line((types[job.kind]||statuses[job.kind]||job.kind)+' · '+who,state));
         }
         article.append(details);
       }
