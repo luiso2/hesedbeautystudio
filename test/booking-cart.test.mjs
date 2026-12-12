@@ -364,6 +364,7 @@ test('request, verified payment and actual confirmation have separate bilingual 
     }
     assert.equal(sent.length,6);
     assert.match(sent.find(m=>m.subject.startsWith('Appointment confirmed')).text,/Miami/);
+    assert.equal(await fire('deposit.balance_charged',{...data,amount_balance:0,payment_amount:6625,payment_method:"cash"}),200);
     for(const [kind,changes] of [['balance_charged',{amount_balance:6625}],['extra_charged',{extra_amount:500,extra_pi_id:'pi_a'}],['refunded',{refund_amount:4000,refund_id:'re_a'}]]){
       for(let i=0;i<2;i++)assert.equal(await fire('deposit.'+kind,{...data,...changes}),200);
     }

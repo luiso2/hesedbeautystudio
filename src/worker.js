@@ -1,4 +1,5 @@
 import { validEmail } from "./booking-email.js";
+import { bookingDetails } from "./booking-details.js";
 import { scheduleMail, flushBookingMail } from "./booking-mail.js";
 import { dispatchFollowups } from "./loyalty-followups.js";
 import { loyaltyRoute, flushLoyalty } from "./loyalty.js";
@@ -193,6 +194,8 @@ async function createBooking(request, env, ctx) {
   ).run();
   scheduleMail(ctx, env, id);
   payment.url.searchParams.set("ref", id);
+  // This is a preference, not an occupied calendar slot.
+  payment.url.searchParams.set("request", "1");
   return json({ id, status: "pending", payment_url: payment.url.toString(), deposit_cents: totals.depositCents }, 201);
 }
 
@@ -201,6 +204,10 @@ async function merktopWebhook(request, env, ctx) {
   const event = await verifyMerktopEvent(request, env.MERKTOP_WEBHOOK_SECRET);
   if (!event) return json({ error: "invalid_signature" }, 401);
   if (event.type === "ping") return json({ ok: true });
+  if (event.type === "booking.details_requested") {
+    const bookings = await bookingDetails(env.BOOKINGS_DB, event.data);
+    return bookings ? json({ bookings }) : json({ error: "invalid_lookup" }, 400);
+  }
   const ignored = () => json({ ok: true, ignored: true });
   const mismatch = () => json({ error: "payment_mismatch" }, 422);
   const { data, type } = event;
@@ -217,7 +224,7 @@ async function merktopWebhook(request, env, ctx) {
   const paid = type === "deposit.paid";
   if (!paid && !balance && !extra && !refund && type !== "deposit.expired") return ignored();
   if (gift && (!paid || data.status !== "active")) return ignored();
-  const amount = extra ? data.extra_amount : balance ? data.amount_balance :
+  const amount = extra ? data.extra_amount : balance ? (data.payment_amount ?? data.amount_balance) :
     refund ? data.refund_amount : data.amount_paid;
   if (type !== "deposit.expired" && (data.currency !== "usd" || !validAmount(amount))) return mismatch();
   const kind = gift ? "gift" : refund ? "refunded" : extra ? "extra" : balance ? "balance" : "payment";
