@@ -27,8 +27,8 @@ export function initWoodTherapyScroll(chapter) {
   const scrubDistance = scrollPosition(scrubEnd) - scrollPosition(introEnd);
   const catalogStart = 16.9;
   const catalogEnd = 19.95;
-  const services = document.querySelector("#servicios");
   const navigation = document.querySelector("#nav");
+  const offer = document.getElementById("studio-offer");
   let finale = null;
   let catalogOrigin = null;
   let joinTime = catalogStart;
@@ -45,7 +45,24 @@ export function initWoodTherapyScroll(chapter) {
   let sampledTime = 0;
   let playDenied = false;
   let frameCallback = 0;
-  let finishRequested = false;
+  let lastScrollAt = 0;
+  let stageHeight, screenWidth, screenHeight, chapterTop, chapterHeight;
+  // The shot is sticky. Its travel only changes when the opening or the
+  // viewport changes size, not every time the decoder presents a frame.
+  function measure() {
+    stageHeight = stage.offsetHeight;
+    screenWidth = screen.clientWidth;
+    screenHeight = screen.clientHeight;
+    const bounds = chapter.getBoundingClientRect();
+    chapterTop = bounds.top + window.scrollY;
+    chapterHeight = bounds.height;
+    schedule();
+  }
+  const layout = new ResizeObserver(measure);
+  for (const node of [navigation, chapter.previousElementSibling, chapter, stage, screen]) {
+    if (node) layout.observe(node);
+  }
+  measure();
 
   const progressLine = chapter.querySelector(".wood-progress");
   const notes = [...chapter.querySelectorAll("[data-anatomy]")];
@@ -80,7 +97,7 @@ export function initWoodTherapyScroll(chapter) {
     const a = cue.points[first], b = cue.points[Math.min(first + 1, cue.points.length - 1)];
     const at = axis => a[axis] + (b[axis] - a[axis]) * (sample - first);
     // The film is contained inside its own viewport, above the caption band.
-    const w = screen.clientWidth, h = screen.clientHeight;
+    const w = screenWidth, h = screenHeight;
     const tall = video.videoHeight > video.videoWidth;
     const wide = video.videoWidth / video.videoHeight > 2;
     const imageW = Math.min(w, h * video.videoWidth / video.videoHeight);
@@ -114,7 +131,6 @@ export function initWoodTherapyScroll(chapter) {
   }
 
   function stopFinale() {
-    finishRequested = false;
     if (!finale) return;
     finale = null;
     released = true;
@@ -125,14 +141,13 @@ export function initWoodTherapyScroll(chapter) {
   // Keep the shot at viewport size while the actual catalog moves over it.
   // Derive the overlap from layout so that scrolling back retraces the same seam.
   function joinCatalog(chapterBounds) {
-    const screen = stage.offsetHeight;
     const joining = chapterBounds.top < 0 && chapterBounds.bottom > 0 &&
-      chapterBounds.bottom < screen * 1.38 && !chapter.classList.contains("still");
+      chapterBounds.bottom < stageHeight * 1.38 && !chapter.classList.contains("still");
     chapter.classList.toggle("is-joining", joining);
     if (joining) {
       // A short catalog can expose the following section before the shot has finished.
-      stage.style.setProperty("--wood-covered", Math.max(0, screen - chapterBounds.bottom) + "px");
-      const opacity = Math.max(0, Math.min(1, 1 - chapterBounds.bottom / (screen * .34)));
+      stage.style.setProperty("--wood-covered", Math.max(0, stageHeight - chapterBounds.bottom) + "px");
+      const opacity = Math.max(0, Math.min(1, 1 - chapterBounds.bottom / (stageHeight * .34)));
       navigation?.style.setProperty("--wood-nav-opacity", opacity.toFixed(3));
       navigation?.classList.toggle("wood-nav-visible", opacity > .5);
     } else {
@@ -147,7 +162,7 @@ export function initWoodTherapyScroll(chapter) {
     catalogOrigin = run.startY;
     joinTime = catalogStart;
     finale = run;
-    video.currentTime = finalCue;
+    run.from = Math.max(finalCue, video.currentTime);
     video.play().catch(() => {
       if (finale === run) run.manual = true;
     });
@@ -156,11 +171,11 @@ export function initWoodTherapyScroll(chapter) {
 
   function advanceFinale() {
     const now = performance.now();
-    let clockTime = finalCue + (now - finale.start) / 1000;
+    let clockTime = finale.from + (now - finale.start) / 1000;
     // Some mobile browsers accept play() and then suspend decoding.
     if (!finale.manual && clockTime - video.currentTime > 1.25) {
-      clockTime = Math.max(finalCue, video.currentTime);
-      finale.start = now - (clockTime - finalCue) * 1000;
+      clockTime = Math.max(finale.from, video.currentTime);
+      finale.start = now - (clockTime - finale.from) * 1000;
       finale.manual = true;
       video.pause();
     }
@@ -174,10 +189,10 @@ export function initWoodTherapyScroll(chapter) {
     stage.classList.toggle("is-leaving", time >= 17.5);
     const fraction = Math.max(0, Math.min(1, (time - catalogStart) / (catalogEnd - catalogStart)));
     if (!fraction && !video.ended) { schedule(); return; }
-    const goal = services.getBoundingClientRect().top + scrollY;
+    const goal = chapterTop + chapterHeight;
     const distance = goal - finale.startY;
     const next = finale.startY + distance * fraction * fraction * (3 - 2 * fraction);
-    if (fraction > 0 && next > scrollY) window.scrollTo({ top: next, behavior: "instant" });
+    if (next > scrollY + .5) window.scrollTo({ top: next, behavior: "instant" });
     if (video.ended || fraction === 1) {
       stopFinale();
       if (goal > scrollY) window.scrollTo({ top: goal, behavior: "instant" });
@@ -250,11 +265,11 @@ export function initWoodTherapyScroll(chapter) {
     if (!nearby || !Number.isFinite(video.duration)) return;
     const y = window.scrollY;
     const reverse = y < previousY - 1;
-    const forward = y > previousY;
+    if (y !== previousY) lastScrollAt = performance.now();
     previousY = y;
-    const bounds = chapter.getBoundingClientRect();
+    const bounds = { top: chapterTop - y, bottom: chapterTop + chapterHeight - y };
     joinCatalog(bounds);
-    const travel = Math.max(1, bounds.height - stage.offsetHeight);
+    const travel = Math.max(1, chapterHeight - stageHeight);
     const progress = Math.min(1, Math.max(0, -bounds.top / travel));
     if (document.hidden || document.querySelector("dialog[open], .svc-modal.is-open, .menu-open")) {
       stopFollowing();
@@ -265,7 +280,7 @@ export function initWoodTherapyScroll(chapter) {
     if (reduced.matches) {
       // Scrub the entire film with native scrolling, including its intro and
       // the last stroke as the catalog covers the viewport.
-      const covered = Math.min(1, Math.max(0, 1 - bounds.bottom / stage.offsetHeight));
+      const covered = Math.min(1, Math.max(0, 1 - bounds.bottom / stageHeight));
       const time = filmTime(scrollPosition(catalogStart) * progress) + (catalogEnd - catalogStart) * covered;
       stage.classList.toggle("is-leaving", time >= 17.5);
       if (!video.seeking) {
@@ -285,15 +300,21 @@ export function initWoodTherapyScroll(chapter) {
       joinTime = catalogStart;
     }
     if (released && bounds.bottom <= 1) { stopFollowing(); return; }
-    if (!released && !reverse && (forward || finishRequested) && target >= finalCue && bounds.bottom > 1) {
-      if (!desktop.matches || video.currentTime >= finalCue - 1 / 24) {
-        finishRequested = false;
+    // Native trackpad momentum, touch inertia and anchor navigation own the
+    // handoff while the page is moving. Only finish for a stationary viewer.
+    if (!released && bounds.bottom < stageHeight - 1) {
+      released = true;
+      catalogOrigin = chapterTop + travel;
+      joinTime = catalogStart;
+    }
+    if (!released && !reverse && target >= finalCue) {
+      if (performance.now() - lastScrollAt < 150) {
+        schedule();
+      } else if (!video.seeking && video.currentTime >= target - 1 / fps) {
         startFinale();
         return;
       }
-      finishRequested = true;
-      target = finalCue;
-    } else finishRequested = false;
+    }
     // Retrace the same eased reveal on the way back from the catalog.
     if ((catalogOrigin !== null || chapter.classList.contains("is-joining")) && (released || reverse) && target >= finalCue) {
       const goal = y + bounds.bottom;
@@ -310,7 +331,7 @@ export function initWoodTherapyScroll(chapter) {
     if (!video.requestVideoFrameCallback) annotate(video.currentTime);
     if (!introFinished && bounds.top >= -1) {
       const visibleHeight = Math.max(0, innerHeight - Math.max(0, bounds.top));
-      if (visibleHeight < stage.offsetHeight * .6) {
+      if (visibleHeight < stageHeight * .6) {
         video.pause();
         return;
       }
@@ -337,7 +358,7 @@ export function initWoodTherapyScroll(chapter) {
   }
 
   function selectVideo() {
-    if (!nearby) return;
+    if (!nearby || offer?.open) return;
     const axis = portrait.matches ? "v" : panoramic.matches && !panoramaFailed ? "pano" : "h";
     // Match the rendition to the displayed film area and the device pixel ratio.
     const baseWidth = portrait.matches ? 1080 : 1920;
@@ -380,6 +401,8 @@ export function initWoodTherapyScroll(chapter) {
   }
   window.addEventListener("wheel", resumeManualScroll, { passive: true });
   window.addEventListener("touchstart", resumeManualScroll, { passive: true });
+  window.addEventListener("touchmove", resumeManualScroll, { passive: true });
+  window.addEventListener("pointerdown", resumeManualScroll, { passive: true });
   window.addEventListener("keydown", event => {
     if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " ", "Tab"].includes(event.key)) {
       resumeManualScroll();
@@ -403,6 +426,7 @@ export function initWoodTherapyScroll(chapter) {
     else { trackPresentedFrame(); schedule(); }
   });
   document.addEventListener("close", schedule, true);
+  offer?.addEventListener("close", selectVideo, { once: true });
   video.addEventListener("error", () => {
     stage.classList.remove("has-frame");
     const source = video.getAttribute("src");
@@ -445,7 +469,12 @@ export function initWoodTherapyScroll(chapter) {
     }
   }, { rootMargin: "250px 0px" });
   observer.observe(chapter);
+  // Keep the floating contact link out of the film, including the two seams.
+  const filmVisibility = new IntersectionObserver(([entry]) => {
+    chapter.classList.toggle("in-view", entry.isIntersecting);
+  }, { rootMargin: "0px 0px -100px" });
+  filmVisibility.observe(chapter);
   addEventListener("scroll", schedule, { passive: true });
-  addEventListener("resize", schedule, { passive: true });
-  addEventListener("pageshow", () => { trackPresentedFrame(); schedule(); });
+  addEventListener("resize", measure, { passive: true });
+  addEventListener("pageshow", () => { measure(); trackPresentedFrame(); });
 }

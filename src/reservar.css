@@ -34,7 +34,7 @@
 }
 .booking-wizard { padding: clamp(24px, 3vw, 42px); scroll-margin-top: 24px; }
 .booking-progress { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 0 0 25px; margin: 0 0 30px; border-bottom: 1px solid #e6d9c8; list-style: none; }
-.booking-progress li { display: flex; align-items: center; gap: 10px; min-width: 0; color: #9a8e80; }
+.booking-progress li { display: flex; align-items: center; gap: 10px; min-width: 0; color: #675e52; }
 .booking-progress li span { display: grid; place-items: center; flex: 0 0 31px; width: 31px; height: 31px; border: 1px solid #d4c6b5; border-radius: 50%; font-size: 10px; }
 .booking-progress li small { font-size: 10px; white-space: nowrap; }
 .booking-progress li.is-current { color: #17130f; }
@@ -172,12 +172,12 @@
 }
 
 /* A clear, inviting booking flow with the same ivory, ink and gold identity. */
-.booking-main { padding-top: clamp(54px, 6vw, 88px); }
-.booking-heading { max-width: 850px; margin-bottom: 52px; }
+.booking-main { padding-top: clamp(36px, 4vw, 64px); }
+.booking-heading { max-width: 100%; margin-bottom: clamp(28px, 3vw, 40px); }
 .booking-kicker,
 .booking-step__count,
 .booking-summary__eyebrow { font-size: 12px; }
-.booking-heading h1 { font-size: clamp(64px, 6.5vw, 94px); }
+.booking-heading h1 { font-size: clamp(52px, 5.25vw, 80px); }
 .booking-heading h1 em { color: #85601f; }
 .booking-heading > p:last-child { max-width: 750px; font-size: 17px; line-height: 1.7; }
 .booking-layout { gap: clamp(22px, 2.8vw, 38px); }
@@ -304,7 +304,16 @@
   .booking-cart-item h3 { font-size: 23px; }
 }
 .booking-add--summary { margin-top: 24px; font-size: 12px; }
-.review-page { max-width: 740px; }
+.review-page {
+  max-width: 740px;
+  min-height: 55svh;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+  text-wrap: balance;
+}
+#review-handoff { margin-bottom: 28px; color: #60574d; line-height: 1.7; }
 .review-page h1 { margin: 18px 0 24px; font: clamp(48px,6vw,72px)/1.08 var(--font-display); }
 .review-intro { color: #655e55; line-height: 1.8; margin-bottom: 32px; }
 .review-rating { border: 0; padding: 0; margin: 0 0 28px; min-width: 0; }
@@ -354,7 +363,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .booking-step:not([hidden]) > :is(h2, .booking-step__lead),
-  .service-picker[open] .service-picker__head {
+  .service-picker[open] {
     animation: booking-entry .32s cubic-bezier(.22, 1, .36, 1) both;
   }
 }
@@ -362,3 +371,53 @@
   from { opacity: .78; transform: translateY(6px); }
   to { opacity: 1; transform: none; }
 }
+
+/* Put the first action within reach, keeping the same progress layout at each step. */
+.booking-page .booking-heading h1 { margin: 10px 0; text-wrap: balance; }
+@media (min-width: 1024px) {
+  .booking-heading { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); column-gap: 5%; align-items: center; }
+  .booking-heading .booking-kicker { grid-column: 1 / -1; }
+  .booking-heading > p:last-child { margin: 0; }
+}
+.booking-page .booking-heading > p:last-child { font-size: 15px; max-width: 62ch; }
+.booking-page .booking-wizard { padding: clamp(22px, 2.6vw, 38px); }
+.booking-page .booking-step h2 { font-size: clamp(32px, 3vw, 46px); text-wrap: balance; line-height: 1.16; }
+.booking-progress { margin-bottom: 24px; padding-bottom: 22px; }
+.booking-progress li span { font-variant-numeric: tabular-nums; }
+.booking-step__lead { margin-block: 12px 20px; }
+.booking-cart:empty { display: none; }
+.booking-cart:empty + .booking-add {
+  background: linear-gradient(155deg, #463627, #191511);
+  color: var(--paper);
+  box-shadow: inset 0 1px #ffffff35, 0 2px #25190f, 0 6px 14px #392c161a;
+}
+.booking-service.is-selected .booking-service__mark { background: var(--ink); color: white; border-color: var(--ink); }
+.service-picker__foot { padding-bottom: max(22px, env(safe-area-inset-bottom)); }
+.booking-page .booking-lang a { display: inline-grid; place-items: center; min-height: 44px; }
+.booking-page .booking-next, .booking-page .booking-back { border-radius: 50px; }
+@media (max-width: 600px) {
+  .booking-page .booking-nav { padding: 6px 18px; min-height: 72px; }
+  .booking-page .booking-brand img { height: 54px; }
+  .booking-page .booking-main { padding-top: 28px; }
+  .booking-page .booking-heading { margin-bottom: 24px; }
+  .booking-page .booking-heading > p:last-child { font-size: 14px; }
+  .booking-page .booking-progress { padding-bottom: 16px; margin-bottom: 20px; }
+  .booking-page .booking-progress li { flex-direction: column; justify-content: start; gap: 8px; }
+  .booking-page .booking-progress li span { flex-basis: 30px; width: 30px; height: 30px; font-size: 11px; }
+  .booking-page .booking-progress li small { display: block; font-size: 10px; font-weight: 500; white-space: normal; text-align: center; }
+  .booking-page .booking-progress .is-current small { font-weight: 700; }
+  .booking-page .booking-wizard { padding: 20px 16px 24px; }
+  .booking-page .booking-step h2 { margin-top: 10px; }
+  .booking-step__count { font-size: 10px; }
+  .booking-page .booking-step__lead { margin-bottom: 18px; }
+  .booking-picker .booking-service__name { font-size: 20px; line-height: 1.24; }
+  .booking-picker .booking-categories { gap: 7px; }
+  .booking-picker .booking-categories button { min-height: 42px; padding: 9px 12px; }
+  .service-picker__head h2 { margin-top: 4px; }
+  .service-picker__head .booking-kicker { font-size: 10px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .booking-progress li span, .booking-service__mark { transition: color .22s, background-color .22s, border-color .22s; }
+  .service-picker[open]::backdrop { animation: picker-dim .3s ease; }
+}
+@keyframes picker-dim { from { opacity: 0; } to { opacity: 1; } }

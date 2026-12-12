@@ -42,6 +42,11 @@
 .wood-journey .skip-link:focus { position: absolute; top: 12px; left: 12px; }
 .wood-journey.still { height: auto; }
 body.menu-open .wood-journey { z-index: auto; }
+body:not(.menu-open) .wa-float { z-index: 102; }
+body:has(.wood-journey.in-view) .wa-float:not(:focus) { opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .wa-float { transition: opacity .18s ease, transform .18s ease; }
+}
 @media (max-width: 650px) {
   .wood-journey { scroll-margin-top: -92px; }
 }
@@ -108,9 +113,14 @@ body.menu-open .wood-journey { z-index: auto; }
 .wood-journey .is-leaving .wood-pointer { opacity: 0; }
 
 #maderoterapia + #servicios {
-  padding-block-start: clamp(98px, 8.5vw, 134px);
+  /* Place the catalog directly beneath the header even when reached by link. */
+  scroll-margin-top: -104px;
+  padding-block-start: clamp(108px, 8.5vw, 134px);
 }
 
+@media (max-width: 650px) {
+  #maderoterapia + #servicios { scroll-margin-top: -92px; }
+}
 @keyframes wood-caption-in {
   from { opacity: .74; transform: translateY(8px); }
   to { opacity: 1; transform: none; }

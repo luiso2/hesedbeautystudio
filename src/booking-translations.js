@@ -73,7 +73,7 @@ export const translations = {
   },
 };
 Object.assign(translations.es, {
-  step1title: 'Tu selección de tratamientos', step1lead: 'Combina los servicios que quieras en una misma cita. Agrega o quita tratamientos aquí.',
+  step1title: 'Tus tratamientos', step1lead: 'Puedes elegir varios servicios para la misma cita.',
   addService: '+ Agregar servicio', remove: 'Quitar', added: 'Agregado', done: 'Listo', total: 'Total de tratamientos',
   perService: 'Depósito habitual de US$40 por servicio. Los paquetes muestran su depósito al elegirlos. Si un servicio cuesta menos con el descuento, se paga completo al reservar.',
   fixedSessionPackage: 'Reservar paquete de {sessions} sesiones · Depósito {deposit}',
@@ -84,7 +84,7 @@ Object.assign(translations.es, {
   maxItems: 'Puedes agregar hasta 12 servicios por solicitud.',
 });
 Object.assign(translations.en, {
-  step1title: 'Your treatment selection', step1lead: 'Combine services in one appointment. Add or remove treatments here.',
+  step1title: 'Your treatments', step1lead: 'You can choose several services for one visit.',
   addService: '+ Add service', remove: 'Remove', added: 'Added', done: 'Done', total: 'Treatment total',
   perService: 'The standard deposit is US$40 per service. Package deposits are shown when selected. If a discounted service costs less, it is paid in full when you book.',
   fixedSessionPackage: 'Book a {sessions}-session package · {deposit} deposit',

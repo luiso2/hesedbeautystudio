@@ -155,8 +155,14 @@ function serviceButton(item, option) {
   const mark = document.createElement('span'); mark.className = 'booking-service__mark'; mark.textContent = selected ? '✓' : '+'; mark.setAttribute('aria-hidden', 'true');
   const name = document.createElement('span'); name.className = 'booking-service__name'; name.textContent = (option || item).name[lang];
   const price = document.createElement('span'); price.className = 'booking-service__price'; price.textContent = priceText(selected || option || item, item.category);
+  // Keep the spoken label in sync with the visible price and pressed state.
+  if (option) {
+    const treatment = document.createElement('span');
+    treatment.className = 'sr-only';
+    treatment.textContent = item.name[lang] + ' · ';
+    name.prepend(treatment);
+  }
   button.append(mark, name, price);
-  button.setAttribute('aria-label', `${selected ? tr('remove') : tr('addService')} ${item.name[lang]}${option ? ' · ' + option.name[lang] : ''}, ${price.textContent}`);
   button.addEventListener('click', () => {
     if (selected) selectedItems = selectedItems.filter((entry) => itemKey(entry) !== key);
     else {
@@ -180,6 +186,7 @@ function setPickerOpen(open, opener = null) {
     pickerReturnFocus = opener || $('#booking-add');
     renderCategories(); renderServices();
     dialog.showModal();
+    $(".service-picker__scroll").scrollTop = 0;
     document.documentElement.classList.add('picker-is-open');
     $('#picker-close').focus({ preventScroll: true });
   } else if (dialog.open) dialog.close();
@@ -191,7 +198,7 @@ function updateSummary() {
   $('#picker-count').textContent = `${selectedItems.length} ${tr(selectedItems.length === 1 ? 'oneService' : 'serviceCount')} · ${tr('depositLabel')}: ${money(totals().depositCents)}`;
   if (!selectedItems.length) {
     const empty = document.createElement('p'); empty.className = 'booking-summary__empty'; empty.textContent = tr('summaryEmpty');
-    root.append(empty); inline.append(empty.cloneNode(true));
+    root.append(empty);
     if (step === 4) renderReview();
     return;
   }

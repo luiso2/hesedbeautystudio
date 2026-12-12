@@ -149,6 +149,7 @@ export const EN = {
   "srv.bd8f":
     "The combination is determined by the area being treated and the individual assessment.",
   "srv.detail": "Services & prices",
+  "srv.changeCategory": "Change category",
   "srv.book": "Book this treatment",
   "srv.bookShort": "Book",
   "srv.moreInfo": "More information",
@@ -352,7 +353,7 @@ Object.assign(EN, {
   "hero.t1": "The art of",
   "hero.t2": "self-care.",
   "hero.lead":
-    "At my West Miami studio, you can book facials, wood therapy and manual lymphatic drainage. Explore each treatment and check the price before requesting your appointment.",
+    "Facials, wood therapy and manual lymphatic drainage in West Miami. I’ll help you choose the right treatment for you.",
   "hero.cta1": "Explore treatments",
   "hero.cta2": "Book my assessment",
   "hero.care": "In the hands of María Hesed",
@@ -495,7 +496,7 @@ Object.assign(EN, {
   "rit.p3": "It all starts with listening: a personal assessment to tailor the treatment to you.",
   "res.lead": "Real results, shared by María. Every body is different: everything starts with an assessment of your goals.",
   "res.minimal": "See María's real work and find what your body is asking for.",
-  "faq.p": "Another question? Message us on WhatsApp and we'll reply directly.",
+  "faq.p": "Ask us on WhatsApp",
   "faq.a1":
     "Many clients notice a change from the very first session, especially with drainage. For sculpting and firming we usually recommend 5 to 10 sessions, based on what we see in your assessment.",
   "faq.a2":

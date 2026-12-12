@@ -201,3 +201,73 @@ form h2 {
 details {
   margin-top: 1rem;
 }
+
+/* Guest-facing pass. Keep the studio scanner and its controls independent. */
+.loyalty-page {
+  background: linear-gradient(transparent 25%, #fffbf5 100%),
+    #fffbf5 url("/studio-light.webp") center top / auto 920px no-repeat;
+}
+.loyalty-page h1 { text-wrap: balance; }
+.loyalty-page:has(#card[hidden]) h1,
+.loyalty-page .pass {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: #fff6e5;
+  background: radial-gradient(ellipse at 75% 10%, #594635, transparent 65%),
+    linear-gradient(125deg, #342a20, #191510);
+  box-shadow: inset 0 0 0 1px #b99a64, 0 3px #2d241a, 0 14px 26px #35291320;
+}
+.loyalty-page:has(#card[hidden]) h1 {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  justify-content: space-between;
+  gap: 24px;
+  font-size: clamp(32px, 8.8vw, 46px);
+  padding: clamp(24px, 6vw, 36px);
+  min-height: clamp(200px, 53vw, 268px);
+  margin-bottom: 30px;
+  border-radius: 20px;
+}
+.loyalty-page:has(#card[hidden]) h1::before {
+  content: "";
+  width: 74px;
+  height: 44px;
+  background: url("/maria-hesed-monogram.webp") left center / contain no-repeat;
+  filter: brightness(0) saturate(100%) invert(91%) sepia(25%) saturate(535%) hue-rotate(334deg);
+}
+.loyalty-page:has(#card[hidden]) h1::after,
+.loyalty-page .pass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: repeating-radial-gradient(ellipse 72% 110% at 112% -20%,
+    transparent 0 10px, #ebc1824d 11px, transparent 12px 17px);
+  mask-image: linear-gradient(220deg, #000, transparent 56%);
+}
+.loyalty-page #welcome > p { line-height: 1.7; }
+.loyalty-page #welcome button, .loyalty-page .wallet a { width: 100%; min-height: 50px; }
+.loyalty-page #join {
+  background: linear-gradient(160deg, #45392b, #17130f);
+  box-shadow: inset 0 1px #ffffff35, 0 3px #17130f, 0 8px 16px #39271517;
+}
+.loyalty-page summary {
+  padding-block: 16px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  border-block: 1px solid #d6c8b6;
+}
+.loyalty-page summary::marker { color: #745721; }
+.loyalty-page .small { line-height: 1.7; }
+@media (prefers-reduced-motion: no-preference) {
+  .loyalty-page #welcome, .loyalty-page #card { animation: pass-entry .46s cubic-bezier(.22,1,.36,1); }
+  .loyalty-page button { transition: transform .18s; }
+  .loyalty-page button:active { transform: translateY(2px); }
+}
+@keyframes pass-entry {
+  from { opacity: .6; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}

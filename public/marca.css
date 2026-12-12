@@ -14,7 +14,7 @@ body.studio-page {
 }
 .studio-page > header { background: transparent; }
 .studio-page > .nav.is-scrolled {
-  background: var(--studio-paper) url("/studio-light.webp") center top / var(--studio-light-size) no-repeat;
+  background-color: #fbf3e7;
 }
 .studio-page > .footer {
   background: linear-gradient(to bottom, var(--studio-paper), transparent 65%),

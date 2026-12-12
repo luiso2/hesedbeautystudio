@@ -66,9 +66,9 @@ export function initSiteMotion() {
 
   function reveal(element, delay = 0) {
     animate(element, [
-      { opacity: .76, translate: "0 12px" },
+      { opacity: .55, translate: "0 19px" },
       { opacity: 1, translate: "0 0" },
-    ], { duration: 580, delay, fill: "backwards" });
+    ], { duration: 680, delay, fill: "backwards" });
     animate(element.querySelector(".eyebrow .line, .hero__eyebrow .line"), [
       { transform: "scaleX(.18)", transformOrigin: "left" },
       { transform: "scaleX(1)", transformOrigin: "left" },
@@ -86,28 +86,35 @@ export function initSiteMotion() {
         if (!entry.isIntersecting || seen.has(entry.target)) return;
         seen.add(entry.target);
         observer.unobserve(entry.target);
-        if (entry.boundingClientRect.top < 0) return;
+        // Skip elements already in view after deep links or restored navigation.
+        if (entry.boundingClientRect.top < innerHeight * .3) return;
         const sameRow = previous && entry.target.parentElement === previous.target.parentElement
           && Math.abs(entry.boundingClientRect.top - previous.boundingClientRect.top) < 2;
         delay = sameRow ? Math.min(delay + 55, 165) : 0;
         reveal(entry.target, delay);
         previous = entry;
       });
-    }, { rootMargin: "0px 0px -5% 0px" });
+    }, { rootMargin: "0px 0px -2% 0px" });
     document.querySelectorAll(
-      ".section-head, .category-choice, .panel .card, .about__media, .about__text, .ritual__head, .step, .results__minimal, .gifts__intro > h2, .faq__head, .book .title-xxl",
+      ".section-head, .category-choice, .panel .card, .about__media, .about__text, .ritual__head, .step, .results__minimal, .gifts__intro > h2, .gift-form, .faq__head, .accordion, .book .title-xxl, .book__actions",
     ).forEach((element) => observer.observe(element));
   }
 
-  if (!preference.matches) {
+  // The promotion covers the opening. Time the entrance to dismissal, when
+  // visitors can actually see the portrait and choose a treatment.
+  function introduceStudio() {
+    if (window.scrollY > 32 || preference.matches) return;
     document.querySelectorAll(
       ".hero__eyebrow, .hero__title, .hero__lead, .hero__actions, .hero__care",
-    ).forEach((element, index) => reveal(element, index * 55));
-    animate(document.querySelector(".hero__photo-img"), [
-      { opacity: .8 }, { opacity: 1 },
-    ], { duration: 1000 });
-    observe();
+    ).forEach((element, index) => reveal(element, index * 45));
+    animate(document.querySelector(".hero__portrait"), [
+      { opacity: .8, translate: "0 14px" }, { opacity: 1, translate: "0 0" },
+    ], { duration: 900 });
   }
+  const offer = document.getElementById("studio-offer");
+  if (offer?.showModal) offer.addEventListener("close", introduceStudio, { once: true });
+  else introduceStudio();
+  observe();
   preference.addEventListener("change", () => {
     stopCard?.();
     observer?.disconnect();

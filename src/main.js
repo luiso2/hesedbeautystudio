@@ -190,6 +190,7 @@ function selectCategory(key) {
   });
   updateCategoryButtons();
   if (isOpen) {
+    selectedTitle.focus({ preventScroll: true });
     requestAnimationFrame(() =>
       detailHead.scrollIntoView({
         behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -210,6 +211,12 @@ categoryButtons.forEach((button) => {
     event.preventDefault();
     selectCategory(button.dataset.categoryOpen);
   });
+});
+$(".services__return").addEventListener("click", () => {
+  const button = document.getElementById(`category-${selectedCategory}`);
+  selectCategory(selectedCategory);
+  button.focus({ preventScroll: true });
+  $(".category-choices").scrollIntoView({ block: "start" });
 });
 panels.forEach((panel) => {
   panel.id = `panel-${panel.dataset.panel}`;
