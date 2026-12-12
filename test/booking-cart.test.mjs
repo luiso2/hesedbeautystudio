@@ -391,6 +391,21 @@ test('gift purchases and direct Merktop links notify both parties without exposi
   } finally {close()}
 });
 
+test('mail uses Workers manual redirects and never accepts a redirect as a provider receipt', async () => {
+  const {db, env, close} = mailSetup();
+  try {
+    const response = await worker.fetch(req('/api/bookings',{...fields, serviceId:'facial-detox'}),env);
+    assert.equal(response.status,201);
+    const calls = [];
+    await flushBookingMail(env, null, async (url, init) => {
+      calls.push([url,init.redirect]);
+      return Response.redirect('https://example.org/other',307);
+    });
+    assert.deepEqual(calls,Array(2).fill(['https://api.resend.com/emails','manual']));
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM booking_mail WHERE accepted_at IS NULL AND last_error='provider_307'").get().n,2);
+  } finally { close(); }
+});
+
 test('a provider outage retries just the failed recipient, with the same idempotency key, even in competing sweeps',async()=>{
   const {db,env,sent,close}=mailSetup();
   try {

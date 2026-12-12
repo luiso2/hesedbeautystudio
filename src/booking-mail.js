@@ -111,7 +111,8 @@ export async function flushBookingMail(env, scope = null, send = fetch) {
         throw new Error(code);
       }
       const response = await send("https://api.resend.com/emails", {
-        method: "POST", redirect: "error", signal: AbortSignal.timeout(8000),
+        // Workers supports manual/follow. Reject redirects below without forwarding credentials.
+        method: "POST", redirect: "manual", signal: AbortSignal.timeout(8000),
         headers: {
           "Content-Type":"application/json", Authorization: "Bearer " + env.BOOKING_MAIL_KEY,
           "Idempotency-Key": "mh/" + job.event_key + "/" + job.audience,
