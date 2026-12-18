@@ -3,7 +3,7 @@ import { bookingDetails } from "./booking-details.js";
 import { scheduleMail, flushBookingMail } from "./booking-mail.js";
 import { dispatchFollowups } from "./loyalty-followups.js";
 import { loyaltyRoute, flushLoyalty } from "./loyalty.js";
-import { facialOffer, otherServicesOffer, usdPrice } from './promotion.js';
+import { facialOffer, usdPrice } from './promotion.js';
 import catalog from "./booking-catalog.json" with { type: "json" };
 import { serveVideo } from "./video-assets.js";
 import videoSizes from "./video-sizes.json" with { type: "json" };
@@ -156,10 +156,8 @@ async function createBooking(request, env, ctx) {
     const base = await findDepositLink(env, linkDescription,
       anchor.price == null ? null : Math.round((anchor.basePrice ?? anchor.price) * 100), totals.estimated, linkKey);
     const savings = items.reduce((sum, item) => sum + (item.basePrice ? Math.round((item.basePrice - item.price) * 100) : 0), 0);
-    const offers = [];
-    if (items.some(item => item.promotion === facialOffer.promotion)) offers.push(`Faciales −${facialOffer.discountPercent}%`);
-    if (items.some(item => item.promotion === otherServicesOffer.promotion)) offers.push(`Otros servicios −${otherServicesOffer.discountPercent}%`);
-    let offerLabel = offers.length ? offers.join(' / ') + ' · ' : '';
+    let offerLabel = items.some(item => item.promotion === facialOffer.promotion)
+      ? `Faciales −${facialOffer.discountPercent}% · ` : '';
     if (savings) offerLabel += `Ahorro ${usdPrice(savings / 100)} · `;
     if (totals.estimated && totals.knownCents) offerLabel += `Desde ${usdPrice(totals.knownCents / 100)} en servicios con precio publicado · `;
     const description = offerLabel + `${items.length} servicio(s): ` + items.map((item) => item.name.es + (item.optionName ? ` · ${item.optionName.es}` : '')).join(' + ');

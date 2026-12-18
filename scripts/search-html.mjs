@@ -1,5 +1,5 @@
 import { load } from "cheerio";
-import { quoteDiscount, servicePricing, usdPrice } from "../src/promotion.js";
+import { servicePricing, usdPrice } from "../src/promotion.js";
 import { EN } from "../src/i18n.js";
 import { translations } from "../src/booking-translations.js";
 import { bookingTerms } from "../src/booking-terms.js";
@@ -110,8 +110,6 @@ export function renderStudioPage(html, lang, isBooking) {
   } else {
     for (const service of catalog) {
       const card = $(`[data-booking-id="${service.id}"]`);
-      const percent = servicePricing(null, service.category).discountPercent;
-      card.find("[data-quoted-price]").text(quoteDiscount(percent, lang));
       card.find("[data-service-price]").each((_, el) => {
         $(el).html(priceMarkup(Number($(el).attr("data-service-price")), service.category));
       });

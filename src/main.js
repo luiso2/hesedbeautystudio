@@ -1,7 +1,6 @@
 import './black-friday-gift.css';
 import './wood-therapy-scroll.css';
 import { initWoodTherapyScroll } from './wood-therapy-scroll.js';
-import { rotateOffers } from './offer-rotation.js';
 import { startOfferWinter } from './offer-winter.js';
 import { initReviews } from './reviews.js';
 import { EN } from "./i18n.js";
@@ -541,7 +540,6 @@ const holiday = $('#studio-offer');
 if (typeof holiday.showModal === 'function') {
   holiday.showModal();
   startOfferWinter(holiday);
-  rotateOffers(holiday);
   holiday.addEventListener('click', event => {
     if (event.target !== holiday) return;
     const box = holiday.getBoundingClientRect();

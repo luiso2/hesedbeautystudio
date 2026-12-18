@@ -1,6 +1,6 @@
 import { validEmail } from "./booking-email.js";
 import { translations } from "./booking-translations.js";
-import { servicePricing, quoteDiscount, usdPrice } from './promotion.js';
+import { servicePricing, usdPrice } from './promotion.js';
 import { bookingTerms, TERMS_VERSION } from "./booking-terms.js";
 import catalog from "./booking-catalog.json";
 import { resolveCart, cartTotals, itemKey, MAX_ITEMS, STANDARD_DEPOSIT_CENTS } from "./booking-cart.js";
@@ -22,7 +22,7 @@ const params = new URLSearchParams(location.search);
 const serviceId = byId.has(params.get("service")) ? params.get("service") : "";
 const requestedArea = params.get("area");
 const category = params.get("category");
-if (category === "otros") categories.unshift(["otros", "Otros servicios · 30%", "Other services · 30%"]);
+if (category === "otros") categories.unshift(["otros", "Otros servicios", "Other services"]);
 const linkedCategory = categories.some(([key]) => key === category) ? category : "";
 let activeCategory = linkedCategory || "corporal";
 let selectedItems = [];
@@ -34,8 +34,7 @@ const tr = (key) => translations[lang][key];
 function priceText(entry, category) {
   const quote = entry.serviceId ? entry : servicePricing(entry.price, category, entry.promotionExempt);
   if (quote.price == null) {
-    const label = entry.massagePackage ? bookingTerms[lang].packagePrice : tr('askPrice');
-    return label + ' · ' + quoteDiscount(quote.discountPercent, lang);
+    return entry.massagePackage ? bookingTerms[lang].packagePrice : tr('askPrice');
   }
   const prefix = entry.from ? tr('from') + ' ' : '';
   return prefix + usdPrice(quote.price) + (quote.promotion

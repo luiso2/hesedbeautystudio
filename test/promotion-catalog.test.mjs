@@ -21,11 +21,12 @@ test('published ES and EN prices, including structured offers, reflect the corre
     const home = load(renderStudioPage(template, lang, false));
     const offer = home('#studio-offer');
     assert.doesNotMatch(offer.text(), /Black Friday|Cyber Monday|US\$50/i);
-    for (const [group, rate] of [['facial', 15], ['otros', 30]]) {
-      const link = offer.find(`[data-offer-book="${group}"]`);
-      assert.equal(link.attr('href'), (lang === 'en' ? '/en/book' : '/reservar') + '?category=' + group);
-      assert.equal(link.find('strong').text(), rate + '%');
-    }
+    const link = offer.find('[data-offer-book]');
+    assert.equal(link.length, 1);
+    assert.equal(link.attr('href'), (lang === 'en' ? '/en/book' : '/reservar') + '?category=facial');
+    assert.equal(offer.find('.holiday-offer__amount').text(), '15');
+    assert.doesNotMatch(home('body').text(), /30%|−0%|0% (off|de descuento)/);
+    assert.equal(home('[data-service-price] del').length, Object.keys(facialPrices).length);
     for (const category of categories) {
       const page = load(readFileSync(new URL('public' + categoryPaths(category)[lang] + '.html', root), 'utf8'));
       const graph = JSON.parse(page('script[type="application/ld+json"]').text());
@@ -35,19 +36,25 @@ test('published ES and EN prices, including structured offers, reflect the corre
         const service = catalog.find(entry => entry.id === id);
         const card = home(`[data-booking-id="${id}"]`);
         const row = page('article[id="' + id + '"]');
-        const rate = service.category === 'facial' ? 15 : 30;
+        const rate = service.category === 'facial' ? 15 : 0;
         for (const element of [row, card]) {
           element.find('[data-service-price]').each((_, el) => {
             const price = page(el);
             const regular = Number(price.attr('data-service-price'));
+            if (!rate) {
+              assert.equal(price.text(), 'US$' + regular);
+              assert.equal(price.find('del, b, small').length, 0);
+              return;
+            }
             assert.equal(price.find('del').text(), 'US$' + regular);
             assert.equal(Number(price.find('b').text().slice(3)), Math.round(regular * (100 - rate)) / 100);
             assert.equal(price.find('small').text(), '−' + rate + '%');
           });
-          if (!service.options && service.price == null) assert.match(element.text(), /30%/);
+          if (!rate) assert.doesNotMatch(element.text(), /%/);
+          if (!service.options && service.price == null) assert.match(element.text(), /Consultar|Ask/i);
         }
         const expected = (service.options || [service]).filter(o => o.price != null)
-          .map(o => o.promotionExempt ? o.price : (facialPrices[id] ?? Math.round(o.price * 70) / 100));
+          .map(o => facialPrices[id] ?? o.price);
         assert.deepEqual(item.offers.map(o => o.price ?? o.priceSpecification.minPrice), expected);
       }
     }
@@ -73,7 +80,7 @@ test('four fixed Fibroblast prices match the page, schema, and checkout in both 
       assert.equal(totals.paymentTotalCents, amount * 100);
       assert.equal(totals.depositCents, 4000);
     }
-    const eligible = service.options.find(option => option.id === 'area-3').name[lang];
-    assert.equal(page('#fibroblast-plasma dt').filter((_, dt) => page(dt).text() === eligible).next('dd').find('b').text(), 'US$140');
+    const regular = service.options.find(option => option.id === 'area-3').name[lang];
+    assert.equal(page('#fibroblast-plasma dt').filter((_, dt) => page(dt).text() === regular).next('dd').text(), 'US$200');
   }
 });

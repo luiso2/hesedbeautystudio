@@ -92,7 +92,6 @@ function snowfall(dialog, signal) {
   const powder = Array.from({ length: 5 }, (_, i) => snowSprite(i));
   const branched = frostCrystal();
   const drifts = [0, 1, 2].map(driftSprite);
-  const amount = dialog.querySelector('.holiday-offer__amount');
   const percent = dialog.querySelector('.holiday-offer__percent');
   const content = dialog.querySelector('.holiday-offer__content');
   const baseline = document.createElement('i');
@@ -100,7 +99,6 @@ function snowfall(dialog, signal) {
   baseline.setAttribute('aria-hidden', 'true');
   percent.append(baseline);
   const flakes = [], incoming = [], fragments = [];
-  let measuredAmount = amount.textContent;
   let ledges = [], width = 0, height = 0, frame = 0, last = 0, time = 0, dirty = true;
 
   function flake(x, y) {
@@ -132,7 +130,6 @@ function snowfall(dialog, signal) {
     const old = new Map(ledges.map(pile => [pile.key, pile]));
     ledges = measureSnowLedges(dialog, canvas, baseline).map(ledge => {
       const existing = old.get(ledge.key);
-      old.delete(ledge.key);
       if (existing) return Object.assign(existing, ledge);
       const pile = { ...ledge, mass: ledge.kind === 'ink' ? 0 : Math.random()*.5,
         releaseAt: time + 1.5 + Math.random()*3, sprite: drifts[Math.floor(Math.random()*drifts.length)] };
@@ -145,12 +142,6 @@ function snowfall(dialog, signal) {
       }
       return pile;
     });
-    if (amount.textContent !== measuredAmount) {
-      for (const previous of old.values()) {
-        if (previous.kind === 'ink') shed(previous);
-      }
-      measuredAmount = amount.textContent;
-    }
   }
 
   function resize() {
@@ -243,19 +234,13 @@ function snowfall(dialog, signal) {
   const invalidate = () => { dirty = true; };
   const observer = new ResizeObserver(resize);
   observer.observe(canvas); observer.observe(content);
-  const textObserver = new MutationObserver(() => {
-    invalidate();
-    // Recheck the final baseline after the price's short entrance transition.
-    for (const anim of amount.closest('h2').getAnimations()) anim.finished.then(invalidate, invalidate);
-  });
-  textObserver.observe(amount, { childList: true, characterData: true, subtree: true });
   content.addEventListener('scroll', invalidate, { passive: true, signal });
   dialog.querySelector('.holiday-offer__hat img').addEventListener('load', invalidate, { signal });
   document.fonts.ready.then(invalidate);
   document.addEventListener('visibilitychange', resume, { signal });
   resize(); resume();
   signal.addEventListener('abort', () => {
-    observer.disconnect(); textObserver.disconnect(); baseline.remove();
+    observer.disconnect(); baseline.remove();
     cancelAnimationFrame(frame); ctx.clearRect(0,0,width,height);
   }, { once: true });
 }

@@ -75,7 +75,7 @@ export const translations = {
 Object.assign(translations.es, {
   step1title: 'Tus tratamientos', step1lead: 'Puedes elegir varios servicios para la misma cita.',
   addService: '+ Agregar servicio', remove: 'Quitar', added: 'Agregado', done: 'Listo', total: 'Total de tratamientos',
-  perService: 'Depósito habitual de US$40 por servicio. Los paquetes muestran su depósito al elegirlos. Si un servicio cuesta menos con el descuento, se paga completo al reservar.',
+  perService: 'Depósito habitual de US$40 por servicio. Los paquetes muestran su depósito al elegirlos. Si un servicio cuesta menos de US$40, se paga completo al reservar.',
   fixedSessionPackage: 'Reservar paquete de {sessions} sesiones · Depósito {deposit}',
   depositChanged: 'El depósito cambió. Recarga la página y revisa el nuevo importe antes de pagar.',
   depositLead: 'Revisa tu selección. Continuarás a Merktop para pagar el depósito de los servicios elegidos. María confirmará tu horario personalmente.',
@@ -86,7 +86,7 @@ Object.assign(translations.es, {
 Object.assign(translations.en, {
   step1title: 'Your treatments', step1lead: 'You can choose several services for one visit.',
   addService: '+ Add service', remove: 'Remove', added: 'Added', done: 'Done', total: 'Treatment total',
-  perService: 'The standard deposit is US$40 per service. Package deposits are shown when selected. If a discounted service costs less, it is paid in full when you book.',
+  perService: 'The standard deposit is US$40 per service. Package deposits are shown when selected. If a service costs less than US$40, it is paid in full when you book.',
   fixedSessionPackage: 'Book a {sessions}-session package · {deposit} deposit',
   depositChanged: 'The deposit changed. Reload the page and review the updated amount before paying.',
   depositLead: 'Review your selection. Continue to Merktop to pay the deposit for your selected services. María will personally confirm your time.',

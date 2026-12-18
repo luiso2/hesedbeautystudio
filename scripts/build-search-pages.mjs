@@ -1,7 +1,7 @@
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { load } from "cheerio";
 import catalog from "../src/booking-catalog.json" with { type: "json" };
-import { quoteDiscount, servicePricing } from "../src/promotion.js";
+import { servicePricing } from "../src/promotion.js";
 import { EN } from "../src/i18n.js";
 import { categories } from "./search-content.mjs";
 import { woodTherapyPage } from "./wood-search-page.mjs";
@@ -18,8 +18,7 @@ const escape = value => String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", 
 function serviceRow(service, lang) {
   const en = lang === "en";
   const price = entry => {
-    if (entry.price == null) return entry.promotionExempt ? (en ? "Ask about pricing" : "Consultar precio")
-      : quoteDiscount(servicePricing(null, service.category).discountPercent, lang);
+    if (entry.price == null) return en ? "Ask about pricing" : "Consultar precio";
     const qualifier = entry.from ? (en ? "From " : "Desde ") : "";
     const attribute = entry.promotionExempt ? "data-fixed-price" : "data-service-price";
     return qualifier + `<span ${attribute}="${entry.price}">${priceMarkup(entry.price, service.category, entry.promotionExempt)}</span>`;

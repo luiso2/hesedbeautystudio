@@ -18,9 +18,9 @@ for (const [optionId, total] of Object.entries(prices)) {
     assert.deepEqual(cartTotals([item]), { knownCents: total, hasUnknown: false, estimated: false, depositCents: 4000, paymentTotalCents: total });
   });
 }
-test("el carrito rechaza zonas ajenas y conserva los descuentos anteriores", () => {
+test("el carrito rechaza zonas ajenas y conserva el precio regular de Fibroblast", () => {
   assert.throws(() => resolveCart([{ serviceId, optionId: "wrong-zone" }]), /invalid_service/);
-  assert.equal(resolveCart([{ serviceId, optionId: "area-3" }])[0].price, 140);
+  assert.equal(resolveCart([{ serviceId, optionId: "area-3" }])[0].price, 200);
 });
 test("Merktop simulado: valida el enlace por tratamiento y firma los importes del carrito", async (t) => {
   const business = { id: "aaeee082-a486-4bee-a1f2-c736d45e6a10", merchant_ready: true };
