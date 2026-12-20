@@ -7,6 +7,14 @@
 }
 
 @font-face {
+  font-family: "Bodoni Moda";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/bodonimoda-latin.woff2") format("woff2");
+}
+
+@font-face {
   font-family: "Montserrat";
   font-style: normal;
   font-weight: 100 900;
@@ -17,12 +25,34 @@
 :root {
   --font-display: "Bodoni Moda", Didot, Georgia, serif;
   --font-body: "Montserrat", Arial, sans-serif;
-  --heading-tracking: -0.02em;
+  --heading-tracking: -.025em;
+  --label-tracking: .065em;
 }
 
-:where(h1, h2, h3, h4, h5, h6) {
+:where(h1, h2, h3) {
   font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 400;
   letter-spacing: var(--heading-tracking);
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+
+/* Fine hairlines on large headings, automatic optical sizing on shorter titles. */
+h1, .title-xl, .title-xxl {
+  font-variation-settings: "opsz" 72;
+  --heading-tracking: -.035em;
+}
+
+.eyebrow, .hero__eyebrow, .booking-kicker, .booking-step__count,
+.booking-summary__eyebrow, .footer__col h3, .wax-prices h4 {
+  font: 700 clamp(12px, 1.05vw, 15px)/1.35 var(--font-body);
+  letter-spacing: var(--label-tracking);
+  text-transform: uppercase;
+}
+
+:where(p) {
+  letter-spacing: .012em;
 }
 
 :where(button, input, select, textarea) {

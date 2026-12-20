@@ -85,7 +85,7 @@ body:has(.wood-journey.in-view) .wa-float:not(:focus) { opacity: 0; visibility: 
   visibility: hidden;
 }
 .wood-notes li.is-current { visibility: visible; }
-.wood-notes strong { grid-area: 1 / 1; font: 400 clamp(24px, 2.4vw, 37px)/1.1 var(--font-display); }
+.wood-notes strong { grid-area: 1 / 1; font: italic 400 clamp(24px, 2.4vw, 37px)/1.1 var(--font-display); }
 .wood-notes span { grid-area: 1 / 2; border-left: 1px solid #c3aa82; padding-left: clamp(16px, 2vw, 32px); text-wrap: pretty; font: 400 clamp(14px, 1.12vw, 17px)/1.46 var(--font-body); }
 .wood-notes span[hidden] { display: block; visibility: hidden; }
 @media (orientation: portrait) {
