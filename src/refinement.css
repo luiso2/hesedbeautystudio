@@ -600,12 +600,23 @@ html:has(.holiday-offer[open]) { overflow: hidden; }
   .holiday-offer h2 strong { font-size: clamp(80px, 25vw, 105px); }
   .holiday-offer__footer { padding: 16px 20px 21px; }
 }
-@media (max-height: 700px) {
+@media (max-height: 810px) {
   .holiday-offer__content { padding-top: 22px; }
   .holiday-offer__logo { width: 132px; margin-bottom: 16px; }
   .holiday-offer__hero { max-width: 330px; margin: 10px auto 16px; }
   .holiday-offer h2 strong { font-size: 90px; }
   .holiday-offer__footer { padding-top: 16px; padding-bottom: 20px; }
+}
+@media (max-height: 620px) {
+  .holiday-offer__content { padding-top: 16px; }
+  .holiday-offer__logo { width: 112px; margin-bottom: 10px; }
+  .holiday-offer__hero { max-width: 290px; margin: 4px auto 8px; }
+  .holiday-offer h2 strong { font-size: 80px; }
+  .holiday-offer__footer { padding-block: 12px 16px; }
+}
+@media (max-width: 360px) {
+  .holiday-offer__occasion { gap: 8px; font-size: 12px; }
+  .holiday-offer__occasion::before, .holiday-offer__occasion::after { width: 22px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .holiday-offer[open], .holiday-offer::backdrop { animation: none; }

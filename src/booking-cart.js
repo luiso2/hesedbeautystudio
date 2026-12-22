@@ -24,12 +24,12 @@ export function resolveCart(input) {
       return { serviceId: service.id, optionId: '', name: service.name,
         optionName: sessions ? { es: `Paquete de ${sessions} sesiones`, en: `Package of ${sessions} sessions` }
           : { es: 'Paquete de 6 masajes o más', en: 'Package of 6 or more massages' },
-        ...servicePricing(null, service.category), from: false, massagePackage: true,
+        ...servicePricing(null), from: false, massagePackage: true,
         ...(sessions && { packageDepositSessions: sessions }) };
     }
     const selected = option || service;
     return { serviceId: service.id, optionId: option?.id || '', name: service.name, optionName: option?.name || null,
-      ...servicePricing(selected.price, service.category, selected.promotionExempt), from: !!selected.from };
+      ...servicePricing(selected.price), from: !!selected.from };
   });
 }
 export const STANDARD_DEPOSIT_CENTS = 4000;

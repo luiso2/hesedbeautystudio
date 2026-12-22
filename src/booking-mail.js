@@ -54,7 +54,8 @@ export function bookingMessage(job, env) {
     const treatments = JSON.parse(job.items_json || "[]");
     for (const item of treatments) {
       const name = [item.name[lang], item.optionName?.[lang]].filter(Boolean).join(" · ");
-      rows.push([name, item.price == null ? tr("Por cotizar", "To be quoted")
+      const quote = tr("Por cotizar", "To be quoted") + (item.discountPercent ? ` (−${item.discountPercent}%)` : "");
+      rows.push([name, item.price == null ? quote
         : (item.from ? tr("Desde ", "From ") : "") + usd(Math.round(item.price * 100))]);
     }
     if (!treatments.length) rows.push([tr("Servicio", "Service"), [job.service_name, job.option_name].filter(Boolean).join(" · ")]);

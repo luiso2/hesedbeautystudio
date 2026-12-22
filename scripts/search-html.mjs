@@ -1,5 +1,5 @@
 import { load } from "cheerio";
-import { servicePricing, usdPrice } from "../src/promotion.js";
+import { catalogOffer, servicePricing, usdPrice } from "../src/promotion.js";
 import { EN } from "../src/i18n.js";
 import { translations } from "../src/booking-translations.js";
 import { bookingTerms } from "../src/booking-terms.js";
@@ -15,13 +15,14 @@ export const categoryPaths = cat => ({
 });
 export const alternateTags = paths => Object.entries({ ...paths, "x-default": paths.es })
   .map(([lang, path]) => `<link rel="alternate" hreflang="${lang}" href="${domain}${path}">`).join("\n");
-export function priceMarkup(amount, category, promotionExempt = false) {
-  const quote = servicePricing(amount, category, promotionExempt);
+export const quoteDiscount = ` (−${catalogOffer.discountPercent}%)`;
+export function priceMarkup(amount) {
+  const quote = servicePricing(amount);
   return quote.promotion
     ? `<del>${usdPrice(amount)}</del> <b>${usdPrice(quote.price)}</b> <small>−${quote.discountPercent}%</small>`
     : usdPrice(amount);
 }
-const prices = catalog.flatMap(item => (item.options || [item]).map(option => servicePricing(option.price, item.category, option.promotionExempt).price)).filter(Number.isFinite);
+const prices = catalog.flatMap(item => (item.options || [item]).map(option => servicePricing(option.price).price)).filter(Number.isFinite);
 export const business = {
   "@type": "BeautySalon", "@id": domain + "/#estudio",
   name: "María Hesed · Aesthetic Studio", legalName: "Hesed Beauty Studio, LLC",
@@ -108,12 +109,11 @@ export function renderStudioPage(html, lang, isBooking) {
     $("[data-terms]").each((_, el) => $(el).text(bookingTerms[lang][$(el).attr("data-terms")]));
     $("#booking-search").attr("placeholder", translations[lang].searchPlaceholder);
   } else {
-    for (const service of catalog) {
-      const card = $(`[data-booking-id="${service.id}"]`);
-      card.find("[data-service-price]").each((_, el) => {
-        $(el).html(priceMarkup(Number($(el).attr("data-service-price")), service.category));
-      });
-    }
+    $(".holiday-offer__amount").text(catalogOffer.discountPercent);
+    $('[data-i18n="srv.askPrice"]').after(quoteDiscount);
+    $("[data-service-price]").each((_, el) => {
+      $(el).html(priceMarkup(Number($(el).attr("data-service-price"))));
+    });
     const questions = $(".faq details").toArray().map(el => ({
       "@type": "Question", name: $(el).find("summary").text().trim(),
       acceptedAnswer: { "@type": "Answer", text: $(el).find(".acc__body").text().trim() },

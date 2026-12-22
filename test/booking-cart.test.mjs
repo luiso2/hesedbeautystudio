@@ -78,7 +78,7 @@ test('the deposit never exceeds the final price, including all waxing areas', as
   try {
     globalThis.fetch = async () => mockConfig();
     const wax = {serviceId:'depilacion-cera',optionId:'area-2'};
-    for (const [items,dep,total] of [[[wax],1000,1000], [[wax,{serviceId:'facial-detox'}],5000,11625]]) {
+    for (const [items,dep,total] of [[[wax],850,850], [[wax,{serviceId:'facial-detox'}],4850,11475]]) {
       const r = await worker.fetch(req('/api/bookings', {...fields,items}),env);
       assert.equal(r.status,201);
       const url = new URL((await r.json()).payment_url);
@@ -140,7 +140,7 @@ test('a single massage accepts general terms only, and only eligible services of
   for (const serviceId of ['yoga-facial', 'radiofrecuencia-corporal', 'kinesio-body'])
     assert.throws(() => resolveCart([{ serviceId, massagePackage: true }]));
   assert.throws(() => resolveCart([{ serviceId: 'brazilian-slim', massagePackage: 'false' }]));
-  assert.equal(resolveCart([{ serviceId: 'brazilian-slim' }])[0].price, 95);
+  assert.equal(resolveCart([{ serviceId: 'brazilian-slim' }])[0].price, 80.75);
 });
 
 test('quoted massage packages use the package deposit and store the exact terms in the accepted language', async () => {
@@ -178,49 +178,49 @@ test('quoted massage packages use the package deposit and store the exact terms 
   } finally { globalThis.fetch = original; db.close(); }
 });
 
-test('only facials receive 15%, including in mixed carts with identically priced services', () => {
-  assert.equal(servicePricing(null, 'facial').price, null);
-  assert.equal(servicePricing(null, 'corporal').discountPercent, 0);
-  assert.equal(servicePricing(50, 'facial').price, 42.50);
+test('the 15% discount applies once across all categories and is recorded for quotes', () => {
+  assert.equal(servicePricing(null).price, null);
+  assert.equal(servicePricing(null).discountPercent, 15);
+  assert.equal(servicePricing(50).price, 42.50);
   const items = resolveCart([
     { serviceId: 'facial-deep-clean' }, { serviceId: 'hesed-body-sculpt' },
     { serviceId: 'depilacion-cera', optionId: 'area-12' },
     { serviceId: 'fibroblast-plasma', optionId: 'area-4' },
   ]);
-  assert.deepEqual(items.map(item => item.price), [106.25, 125, 55, 300]);
+  assert.deepEqual(items.map(item => item.price), [106.25, 106.25, 46.75, 255]);
   assert.equal(items[3].from, true);
-  assert.equal(cartTotals(items).knownCents, 58625);
+  assert.equal(cartTotals(items).knownCents, 51425);
 });
 
-test('Mixed cart with a facial discount charges the right deposit and records the discounted balance', async t => {
+test('Mixed cart with a catalog discount charges the right deposit and records the discounted balance', async t => {
   const {db, env} = setup();
   t.mock.method(globalThis, 'fetch', async () => mockConfig());
   try {
     const items = [{serviceId: 'facial-detox'}, {serviceId: 'fibroblast-plasma', optionId:'area-5'}];
-    const stale = await worker.fetch(req('/api/bookings', {...fields, items, quotedTotalCents: 14125}), env);
+    const stale = await worker.fetch(req('/api/bookings', {...fields, items, quotedTotalCents: 15625}), env);
     assert.equal(stale.status, 409);
     assert.equal((await stale.json()).error, 'price_changed');
     assert.equal(db.prepare('SELECT COUNT(*) n FROM booking_requests').get().n, 0);
-    const res = await worker.fetch(req('/api/bookings', {...fields, items, quotedTotalCents: 15625}), env);
+    const res = await worker.fetch(req('/api/bookings', {...fields, items, quotedTotalCents: 14875}), env);
     assert.equal(res.status, 201);
     const { id, payment_url, deposit_cents } = await res.json();
     const url = new URL(payment_url), label = url.searchParams.get('desc');
-    assert.match(label, /Faciales −15% · Ahorro US\$18\.75/);
+    assert.match(label, /Promoción −15% · Ahorro US\$26\.25/);
     assert.doesNotMatch(label, /Otros servicios|30%/);
-    assert.equal(url.searchParams.get('tot'), '15625');
+    assert.equal(url.searchParams.get('tot'), '14875');
     assert.equal(deposit_cents, 8000);
-    const canonical = `v2.0.0.${links['facial-detox']}.${deposit_cents}.15625.${label}`;
+    const canonical = `v2.0.0.${links['facial-detox']}.${deposit_cents}.14875.${label}`;
     assert.equal(url.searchParams.get('sig'), createHmac('sha256', 'test-secret').update(canonical).digest('hex'));
     const row = db.prepare('SELECT * FROM booking_requests WHERE id=?').get(id);
-    assert.equal(row.payment_total_cents, 15625);
-    assert.deepEqual(JSON.parse(row.items_json).map(item => item.price), [106.25, 50]);
-    assert.equal((await worker.fetch(await eventRequest(id, row.merktop_link_id, deposit_cents, 15625), env)).status, 200);
+    assert.equal(row.payment_total_cents, 14875);
+    assert.deepEqual(JSON.parse(row.items_json).map(item => item.price), [106.25, 42.50]);
+    assert.equal((await worker.fetch(await eventRequest(id, row.merktop_link_id, deposit_cents, 14875), env)).status, 200);
   } finally { db.close(); }
 });
 
-test('waxing retains its full price in single and mixed checkouts', async t => {
+test('waxing gets the discount in single and mixed checkouts', async t => {
   const items = [{ serviceId: 'depilacion-cera', optionId: 'area-12' }];
-  assert.equal(resolveCart(items)[0].price, 55);
+  assert.equal(resolveCart(items)[0].price, 46.75);
   const { db, env } = setup();
   t.mock.method(globalThis, 'fetch', async () => mockConfig());
   try {
@@ -229,34 +229,34 @@ test('waxing retains its full price in single and mixed checkouts', async t => {
     const { id, payment_url, deposit_cents } = await response.json();
     const url = new URL(payment_url);
     assert.equal(deposit_cents, 4000);
-    assert.doesNotMatch(url.searchParams.get('desc'), /%|Ahorro/);
+    assert.match(url.searchParams.get('desc'), /Promoción −15% · Ahorro US\$8\.25/);
     assert.equal(url.pathname, `/pay/d/${links['depilacion-cera/area-12']}`);
     assert.equal(url.searchParams.get('dep'), '4000');
-    assert.equal(url.searchParams.get('tot'), '5500');
+    assert.equal(url.searchParams.get('tot'), '4675');
     const row = db.prepare('SELECT * FROM booking_requests WHERE id=?').get(id);
     assert.equal(row.deposit_cents, 4000);
-    assert.equal((await worker.fetch(await eventRequest(id, row.merktop_link_id, 4000, 5500), env)).status, 200);
+    assert.equal((await worker.fetch(await eventRequest(id, row.merktop_link_id, 4000, 4675), env)).status, 200);
     assert.equal(db.prepare('SELECT payment_status FROM booking_requests WHERE id=?').get(id).payment_status, 'paid');
 
     const mixed = await worker.fetch(req('/api/bookings', { ...fields, items: [{ serviceId: 'facial-detox' }, ...items] }), env);
     assert.equal(mixed.status, 201);
     const mixedUrl = new URL((await mixed.json()).payment_url);
     assert.equal(mixedUrl.searchParams.get('dep'), '8000');
-    assert.equal(mixedUrl.searchParams.get('tot'), '16125');
+    assert.equal(mixedUrl.searchParams.get('tot'), '15300');
   } finally { db.close(); }
 });
 
-test('60- and 90-minute massages keep their regular price and retain the per-service deposit', () => {
+test('60- and 90-minute massages get 15% off and retain the per-service deposit', () => {
   for (const [serviceId, shortPrice, longPrice] of [
     ['masaje-relajante-sueco', 95, 135],
     ['masaje-piedras-calientes', 115, 155],
     ['masaje-aromaterapia', 105, 145],
   ]) {
     const items = resolveCart([{ serviceId, optionId: '90-min' }]);
-    assert.equal(items[0].price, longPrice);
+    assert.equal(items[0].price, longPrice * 85 / 100);
     assert.equal(items[0].optionName.es, '90 min');
     assert.equal(cartTotals(items).depositCents, 4000);
-    assert.equal(resolveCart([{ serviceId }])[0].price, shortPrice);
+    assert.equal(resolveCart([{ serviceId }])[0].price, shortPrice * 85 / 100);
     assert.throws(() => resolveCart([{ serviceId }, { serviceId, optionId: '60-min' }]));
   }
 });
@@ -330,6 +330,25 @@ function mailSetup() {
   };
   return {env,db,ctx,sent,tasks,book,fire,close(){globalThis.fetch=original;db.close();}};
 }
+
+test('a quote keeps the full deposit and tells both the studio and the client about the discount', async () => {
+  const { db, env, sent, book, close } = mailSetup();
+  try {
+    const { id, payment_url } = await book({
+      items: [{ serviceId: 'fibroblast-parpado' }],
+      terms: { ...fields.terms, language: 'en' },
+    });
+    const payment = new URL(payment_url);
+    assert.equal(payment.searchParams.get('dep'), '4000');
+    assert.equal(payment.searchParams.get('tot'), '4000');
+    assert.doesNotMatch(payment.searchParams.get('desc'), /Ahorro/);
+    const row = db.prepare('SELECT price_cents, items_json FROM booking_requests WHERE id=?').get(id);
+    assert.equal(row.price_cents, null);
+    assert.equal(JSON.parse(row.items_json)[0].discountPercent, 15);
+    assert.match(sent.find(mail => mail.to[0] === fields.email).text, /To be quoted \(−15%\)/);
+    assert.match(sent.find(mail => mail.to[0] === env.BOOKING_STUDIO_EMAIL).text, /Por cotizar \(−15%\)/);
+  } finally { close(); }
+});
 
 test('invalid or missing email never creates a request or a payment',async()=>{
   const {env,db}=setup();

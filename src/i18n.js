@@ -27,10 +27,10 @@ export const EN = {
   "nav.faq": "FAQ",
   "srv.fromPrice": "From",
   "offer.occasion": "Special offer",
-  "offer.facialScope": "off facials",
+  "offer.scope": "off all products",
   "wood.serviceLink": "Wood therapy in Miami: session and price",
-  "offer.facialDetail": "Choose from the studio’s six facials.",
-  "offer.bookFacial": "Book a facial",
+  "offer.detail": "Prices already include the discount.",
+  "offer.book": "Book now",
   "nav.gifts": "Gift Cards",
   "abt.more": "Our approach to care",
   "nav.cta": "Book now",
@@ -325,8 +325,6 @@ export const EN = {
   "faq.a4":
     "Choose a treatment and your preferred date and time in the booking form. María will review your request and confirm availability by phone or WhatsApp.",
   "faq.q5": "Do you offer packages or promotions?",
-  "faq.a5":
-    "Yes. We design packages around your goal and launch seasonal promotions on Instagram. Ask about current promotions when booking.",
 
   "bk.eyebrow": "Book your experience",
   "bk.t1": "Your transformation",
@@ -422,11 +420,11 @@ Object.assign(EN, { "media.illustrative": "Illustrative image" });
 
 Object.assign(EN, { "srv.detoxName": "Detox Facial + Hyaluronic Acid Hydration", "srv.f2": "A detox facial cleanse followed by hyaluronic acid hydration for skin that feels fresh and soft." });
 
-Object.assign(EN, { "srv.tab4": "Brows & Waxing", "srv.waxName": "Waxing", "srv.waxDesc": "Wax hair removal and skin care. Ask about available treatment areas and the right option for you.", "srv.waxPrice": "Ask for pricing", "wax.from": "From US$10", "wax.showPrices": "View areas & prices" });
+Object.assign(EN, { "srv.tab4": "Brows & Waxing", "srv.waxName": "Waxing", "srv.waxDesc": "Wax hair removal and skin care. Ask about available treatment areas and the right option for you.", "wax.showPrices": "View areas & prices" });
 
 Object.assign(EN, {"wax.group.face": "Face", "wax.group.body": "Body", "wax.area.brows": "Eyebrows", "wax.area.lip": "Upper lip", "wax.area.chin": "Chin", "wax.area.sideburns": "Sideburns", "wax.area.face": "Full face", "wax.area.underarms": "Underarms", "wax.area.halfarm": "Half arms", "wax.area.arm": "Full arms", "wax.area.halfleg": "Half legs", "wax.area.leg": "Full legs", "wax.area.bikini": "Bikini", "wax.area.fullbikini": "Full bikini", "wax.area.buttocks": "Buttocks", "wax.area.abdomen": "Abdomen", "wax.area.back": "Full back"});
 
-Object.assign(EN, {"fibro.prices": "Prices by treatment area", "fibro.from300": "From US$300", "fibro.area.full": "Full face", "fibro.area.neck": "Neck and décolletage", "fibro.area.forehead": "Forehead", "fibro.area.abdomen": "Abdominal area", "fibro.area.warts": "Wart removal", "fibro.area.nasolabial-folds": "Nasolabial folds", "fibro.area.upper-lip-lines": "Upper lip lines", "fibro.area.nasal-columella": "Nasal columella", "fibro.area.two-small-facial-areas": "Two small facial areas"});
+Object.assign(EN, {"fibro.prices": "Prices by treatment area", "fibro.area.full": "Full face", "fibro.area.neck": "Neck and décolletage", "fibro.area.forehead": "Forehead", "fibro.area.abdomen": "Abdominal area", "fibro.area.warts": "Wart removal", "fibro.area.nasolabial-folds": "Nasolabial folds", "fibro.area.upper-lip-lines": "Upper lip lines", "fibro.area.nasal-columella": "Nasal columella", "fibro.area.two-small-facial-areas": "Two small facial areas"});
 
 Object.assign(EN, {"srv.pigmentName": "Body Hyperpigmentation Care", "srv.pigmentDesc": "Aesthetic care focused on the appearance of uneven skin tone, with an individual assessment of the treatment area.", "srv.pigmentAreas": "Underarms, bikini area and buttocks"});
 
@@ -503,7 +501,7 @@ Object.assign(EN, {
   "faq.a4":
     "Choose your treatment and your preferred date and time on the booking page. María reviews your request and confirms personally by phone or WhatsApp.",
   "faq.a5":
-    "Yes. We build packages around your goal and post seasonal promotions on Instagram. Ask us about current ones when booking.",
+    "Yes. All treatments are 15% off. Listed prices already include the discount. For packages and treatments without a listed price, María will apply the discount when she prepares your quote.",
   "bk.t1": "Your moment",
   "bk.t2": "starts today.",
   "bk.p": "Tell us which treatment you'd like and when you'd like to come. María will personally confirm availability and the details.",

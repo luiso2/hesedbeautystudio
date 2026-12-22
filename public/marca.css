@@ -33,6 +33,21 @@ body.studio-page {
   height: auto;
   filter: brightness(0) saturate(100%) invert(91%) sepia(25%) saturate(535%) hue-rotate(334deg);
 }
+/* Keep the original price, final price and discount together in narrow treatment lists. */
+:is(.wax-prices, .services article) dl { container-type: inline-size; }
+dd [data-service-price] {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 7px;
+  font-variant-numeric: tabular-nums;
+}
+dd [data-service-price] b { font-weight: 700; }
+dd [data-service-price] small { color: #674815; font-weight: 600; }
+@container (max-width: 370px) {
+  :is(.wax-prices, .services article) dl > div { flex-direction: column; gap: 3px; }
+  :is(.wax-prices, .services article) dl dd { text-align: left; }
+}
 .studio-seal { display: block; width: 53px; height: auto; flex: none; }
 @media (max-width: 950px) {
   .studio-logo { height: 63px; }

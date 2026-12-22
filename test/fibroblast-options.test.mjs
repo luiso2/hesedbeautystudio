@@ -9,18 +9,20 @@ const serviceId = "fibroblast-plasma";
 const service = catalog.find((item) => item.id === serviceId);
 const prices = { "nasolabial-folds": 15000, "upper-lip-lines": 15000, "nasal-columella": 15000, "two-small-facial-areas": 25000 };
 const home = await readFile(new URL("../index.html", import.meta.url), "utf8");
-for (const [optionId, total] of Object.entries(prices)) {
-  test(`${optionId}: la página y el carrito mantienen el precio indicado`, () => {
-    assert.match(home, new RegExp(`service=${serviceId}&amp;area=${optionId}[^>]*>[^<]+</a></dt><dd>US\\$${total / 100}</dd>`));
+for (const [optionId, base] of Object.entries(prices)) {
+  const total = base * 85 / 100;
+  test(`${optionId}: el carrito aplica el 15% al precio publicado`, () => {
+    assert.match(home, new RegExp(`service=${serviceId}&amp;area=${optionId}[^>]*>[^<]+</a></dt><dd><span data-service-price="${base / 100}">US\\$${base / 100}</span></dd>`));
     const item = resolveCart([{ serviceId, optionId, price: 1 }])[0];
     assert.equal(item.price * 100, total);
-    assert.equal(item.promotion, null);
+    assert.equal(item.basePrice * 100, base);
+    assert.equal(item.discountPercent, 15);
     assert.deepEqual(cartTotals([item]), { knownCents: total, hasUnknown: false, estimated: false, depositCents: 4000, paymentTotalCents: total });
   });
 }
-test("el carrito rechaza zonas ajenas y conserva el precio regular de Fibroblast", () => {
+test("el carrito rechaza zonas ajenas y descuenta también las zonas originales de Fibroblast", () => {
   assert.throws(() => resolveCart([{ serviceId, optionId: "wrong-zone" }]), /invalid_service/);
-  assert.equal(resolveCart([{ serviceId, optionId: "area-3" }])[0].price, 200);
+  assert.equal(resolveCart([{ serviceId, optionId: "area-3" }])[0].price, 170);
 });
 test("Merktop simulado: valida el enlace por tratamiento y firma los importes del carrito", async (t) => {
   const business = { id: "aaeee082-a486-4bee-a1f2-c736d45e6a10", merchant_ready: true };
@@ -41,7 +43,7 @@ test("Merktop simulado: valida el enlace por tratamiento y firma los importes de
     const totals = cartTotals(resolveCart([{ serviceId, optionId }]));
     const checkout = await signCartPayment(env, link, totals, name);
     assert.equal(checkout.url.searchParams.get("dep"), "4000");
-    assert.equal(checkout.url.searchParams.get("tot"), String(total));
+    assert.equal(checkout.url.searchParams.get("tot"), String(total * 85 / 100));
     assert.equal(checkout.url.searchParams.get("desc"), name);
     assert.match(checkout.url.searchParams.get("sig"), /^[0-9a-f]{64}$/);
     await assert.rejects(findDepositLink(env, name, total + 100, false, args[4]), /merktop_link_unavailable/);

@@ -1,4 +1,4 @@
-import { resolve, relative } from "node:path";
+import { resolve } from "node:path";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig } from "vite";
 import { renderStudioPage } from "./scripts/search-html.mjs";
@@ -12,9 +12,13 @@ export default defineConfig({
     name: "studio-language-pages",
     transformIndexHtml: {
       order: "pre",
-      handler(html, { filename }) {
-        const page = relative(import.meta.dirname, filename);
-        if (!Object.values(pages).includes(page) || page === pages.review) return;
+      handler(html, { filename, path }) {
+        // Cloudflare passes the absolute file as path in dev. Vite supplies it as filename at build time.
+        const page = Object.values(pages).find(file => {
+          const absolute = resolve(import.meta.dirname, file);
+          return filename === absolute || path === absolute;
+        });
+        if (!page || page === pages.review) return;
         return renderStudioPage(html, page.startsWith("en/") ? "en" : "es",
           page === pages.booking || page === pages.englishBooking);
       },

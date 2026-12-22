@@ -42,7 +42,7 @@ test("maderoterapia pages use bilingual canonicals, correct pricing and reachabl
   const { woodTherapyPage } = await import("../scripts/wood-search-page.mjs");
   const { resolveCart, cartTotals } = await import("../src/booking-cart.js");
   const expected = cartTotals(resolveCart([{ serviceId: "maderoterapia-corporal" }]));
-  assert.equal(expected.knownCents, 8500);
+  assert.equal(expected.knownCents, 7225);
   assert.equal(expected.depositCents, 4000);
   for (const lang of ["es", "en"]) {
     const page = load(woodTherapyPage(lang));
@@ -54,8 +54,9 @@ test("maderoterapia pages use bilingual canonicals, correct pricing and reachabl
     assert.equal(page('link[hreflang="es"]').attr("href"), domain + woodPaths.es);
     assert.equal(page('link[hreflang="en"]').attr("href"), domain + woodPaths.en);
     assert.equal(page("a.book").attr("href"), booking[lang] + "?service=maderoterapia-corporal");
-    assert.match(page(".price").text(), /US\$85$/);
-    assert.equal(page(".price del").length, 0);
+    assert.equal(page(".price del").text(), "US$85");
+    assert.equal(page(".price b").text(), "US$72.25");
+    assert.equal(page(".price small").text(), "−15%");
     const graph = JSON.parse(page('script[type="application/ld+json"]').text())["@graph"];
     assert.equal(graph.find(node => node["@type"] === "Service").offers.price * 100, expected.knownCents);
     assert.equal(graph.find(node => node["@type"] === "BeautySalon").address.streetAddress, undefined);

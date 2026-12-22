@@ -43,7 +43,7 @@ export function woodTherapyPage(lang) {
   const alt = lang === "es" ? "en" : "es";
   const canonical = domain + woodPaths[lang];
   const request = booking[lang] + "?service=" + treatment.id;
-  const quote = servicePricing(treatment.price, treatment.category, treatment.promotionExempt);
+  const quote = servicePricing(treatment.price);
   const graph = {
     "@context": "https://schema.org",
     "@graph": [
@@ -65,7 +65,7 @@ export function woodTherapyPage(lang) {
 <script type="application/ld+json">${JSON.stringify(graph).replaceAll("<", "\\u003c")}</script></head>
 <body class="studio-page"><header><a class="brand" href="${home[lang]}"><img class="studio-logo" src="/maria-hesed-mark.webp" alt="María Hesed · Aesthetic Studio" width="990" height="571"></a><a href="${woodPaths[alt]}" hreflang="${alt}" lang="${alt}">${alt === "en" ? "English" : "Español"}</a></header>
 <main><section class="intro"><div><h1>${escaped(c.heading)}</h1><p>${escaped(c.intro)}</p>
-<p class="price">${escaped(c.session)}: ${priceMarkup(treatment.price, treatment.category, treatment.promotionExempt)}</p>
+<p class="price">${escaped(c.session)}: ${priceMarkup(treatment.price)}</p>
 <a class="book" href="${request}">${escaped(c.book)}</a></div>
 <img src="${picture}" alt="${escaped(c.imageAlt)}" width="480" height="360" decoding="async"></section>
 <section class="guide"><h2>${escaped(c.details)}</h2>${c.paragraphs.map(p => `<p>${escaped(p)}</p>`).join("")}

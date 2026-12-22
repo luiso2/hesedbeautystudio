@@ -76,7 +76,7 @@
       const status=document.createElement('span');status.className='status';status.textContent=statuses[row.status]||row.status;article.append(status);
       const heading=document.createElement('h2');const items = row.items_json ? JSON.parse(row.items_json) : null; heading.textContent=items?.length > 1 ? `${items.length} servicios · Una cita` : row.service_name+(row.option_name?' · '+row.option_name:'');article.append(heading);
       article.append(line('Cliente',row.customer_name),line('Fecha preferida',`${row.requested_date} · ${row.requested_time} (Miami)`),line('Teléfono',row.customer_phone),line('Correo',row.customer_email),line('Precio',row.price_cents==null?'Consultar el precio':(row.price_from?'Desde ':'')+`US$${row.price_cents/100}`),line('Pago',paymentStatuses[row.payment_status]||'Sin depósito'));
-      if(items) for(const item of items) article.append(line(item.name.es+(item.optionName?' · '+item.optionName.es:''),item.price==null?'Consultar el precio':(item.from?'Desde ':'')+'US$'+item.price));
+      if(items) for(const item of items) article.append(line(item.name.es+(item.optionName?' · '+item.optionName.es:''),item.price==null?(item.discountPercent?`Cotizar con ${item.discountPercent}% de descuento`:'Consultar el precio'):(item.from?'Desde ':'')+'US$'+item.price));
       article.append(line('Depósito solicitado',`US$${row.deposit_cents/100}`));
       if (row.terms_json) {
         const terms = JSON.parse(row.terms_json);

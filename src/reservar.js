@@ -31,16 +31,17 @@ let pickerOpen = false;
 let pickerReturnFocus = null;
 let searchQuery = "";
 const tr = (key) => translations[lang][key];
-function priceText(entry, category) {
-  const quote = entry.serviceId ? entry : servicePricing(entry.price, category, entry.promotionExempt);
+function priceText(entry) {
+  const quote = entry.serviceId ? entry : servicePricing(entry.price);
   if (quote.price == null) {
-    return entry.massagePackage ? bookingTerms[lang].packagePrice : tr('askPrice');
+    const label = entry.massagePackage ? bookingTerms[lang].packagePrice : tr('askPrice');
+    return label + ` (−${quote.discountPercent}%)`;
   }
   const prefix = entry.from ? tr('from') + ' ' : '';
   return prefix + usdPrice(quote.price) + (quote.promotion
     ? ` (−${quote.discountPercent}% · ${lang === 'en' ? 'was' : 'antes'} US$${quote.basePrice})` : '');
 }
-const money = (cents) => `US$${(cents / 100).toLocaleString(lang === 'en' ? 'en-US' : 'es-US', { maximumFractionDigits: 2 })}`;
+const money = (cents) => `US$${(cents / 100).toLocaleString(lang === 'en' ? 'en-US' : 'es-US', { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 const totals = () => cartTotals(selectedItems);
 const depositRequired = () => selectedItems.length > 0;
 function depositText() {
@@ -154,7 +155,7 @@ function serviceButton(item, option) {
   button.setAttribute('aria-pressed', String(!!selected));
   const mark = document.createElement('span'); mark.className = 'booking-service__mark'; mark.textContent = selected ? '✓' : '+'; mark.setAttribute('aria-hidden', 'true');
   const name = document.createElement('span'); name.className = 'booking-service__name'; name.textContent = (option || item).name[lang];
-  const price = document.createElement('span'); price.className = 'booking-service__price'; price.textContent = priceText(selected || option || item, item.category);
+  const price = document.createElement('span'); price.className = 'booking-service__price'; price.textContent = priceText(selected || option || item);
   // Keep the spoken label in sync with the visible price and pressed state.
   if (option) {
     const treatment = document.createElement('span');

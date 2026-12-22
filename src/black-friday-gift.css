@@ -95,7 +95,7 @@
 }
 .holiday-offer__dismiss, .holiday-offer__footer { z-index: 2; }
 .holiday-offer__footer { position: relative; }
-@media (max-height: 620px) {
+@media (max-height: 700px) {
   .holiday-offer { --hat-width: 92px; --hat-rise: 44px; }
   .holiday-offer__hat { left: 2px; }
 }
