@@ -13,13 +13,13 @@ import catalog from '../src/booking-catalog.json' with {type:'json'};
 
 function setup() {
   const db = new DatabaseSync(':memory:');
-  for (const file of ['0001_booking_requests','0002_merktop_deposits','0003_multi_service_reviews','0004_google_review_link','0005_booking_terms','0008_booking_mail']) db.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url),'utf8'));
+  for (const file of ['0001_booking_requests','0002_booking_deposit','0002_merktop_deposits','0003_multi_service_reviews','0004_google_review_link','0005_booking_terms','0008_booking_mail','0009_review_attendance']) db.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url),'utf8'));
   const env = { BOOKING_ADMIN_TOKEN:'test-admin', MERKTOP_SITE_READ_KEY:'test-read', MERKTOP_WEBHOOK_SECRET:'test-secret',
     BOOKINGS_DB:{async batch(statements){const results=[]; for(const stmt of statements) results.push(await stmt.run()); return results;},prepare(sql){const stmt=db.prepare(sql);let args=[];const api={bind(...values){args=values;return api},async first(){return stmt.get(...args)||null},async all(){return {results:stmt.all(...args)}},async run(){return {meta:{changes:Number(stmt.run(...args).changes)}}}};return api}} };
   return {db,env};
 }
 const base='https://mariahesed.com';
-const req=(path,body,admin=false,method='POST')=>new Request(base+path,{method,headers:{'Content-Type':'application/json',Origin:base,...(admin?{Authorization:'Bearer test-admin'}:{})},body:body===undefined?undefined:JSON.stringify(body)});
+const req=(path,body,admin=false,method='POST',reviewProtocol=false)=>new Request(base+path,{method,headers:{'Content-Type':'application/json',Origin:base,...(admin?{Authorization:'Bearer test-admin'}:{}),...(reviewProtocol?{'X-Hesed-Review-Protocol':'attendance-v1'}:{})},body:body===undefined?undefined:JSON.stringify(body)});
 const fields={date:new Date(Date.now()+86400000).toISOString().slice(0,10),time:'10:00',name:'Test Client',phone:'2025550123',email:'client@example.org',consent:'on',terms:{version:TERMS_VERSION,language:'es',general:true}};
 function mockConfig() {
   const link = (id, description, price, reservationMode) => ({
@@ -106,8 +106,12 @@ test('only the admin can enable a Google composer, which replaces local reviews 
   db.prepare("INSERT INTO booking_requests(id,service_id,service_name,requested_date,requested_time,customer_name,customer_phone,status) VALUES(?,?,?,'2020-01-01','10:00','Private Name','2025550999','confirmed')").run(id, 'facial-detox', 'Facial Detox');
   const complete = `/api/admin/bookings/${id}/complete`;
   assert.equal((await worker.fetch(req(complete, {}), env)).status, 401);
-  const result = await worker.fetch(req(complete, {}, true), env);
+  assert.equal((await worker.fetch(req(complete, {}, true), env)).status,409);
+  const result = await worker.fetch(req(complete, {attendance_revision:0}, true, 'POST', true), env);
   assert.equal((await result.json()).review_url, link);
+  assert.equal((await worker.fetch(req(complete+'?attendance_revision=0', undefined, true, 'GET', true),env)).status,200);
+  db.prepare("UPDATE booking_requests SET status='cancelled' WHERE id=?").run(id);
+  assert.equal((await worker.fetch(req(complete+'?attendance_revision=0', undefined, true, 'GET', true),env)).status,409);
   assert.equal((await save('')).status, 200);
   assert.equal((await publicSettings()).review_url, null);
   db.close();

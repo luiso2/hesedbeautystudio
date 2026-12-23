@@ -11,7 +11,7 @@ import { findDepositLink, paymentDescription, paymentLinkKey, verifyMerktopEvent
 
 import { recordTerms } from './booking-terms.js';
 import { resolveCart, cartTotals } from './booking-cart.js';
-import { reviewRoutes, googleReviewUrl } from './reviews-api.js';
+import { reviewRoutes, googleReviewUrl, reviewEligible, reviewAttendanceReady, REVIEW_ATTENDANCE_PROTOCOL } from './reviews-api.js';
 
 const json = (data, status = 200) =>
   Response.json(data, {
@@ -287,7 +287,8 @@ async function adminBookings(request, env, url, ctx) {
       ? env.BOOKINGS_DB.prepare("SELECT * FROM booking_requests WHERE status = ? ORDER BY created_at DESC LIMIT 200").bind(status)
       : env.BOOKINGS_DB.prepare("SELECT * FROM booking_requests ORDER BY created_at DESC LIMIT 200");
     const { results } = await statement.all();
-    const reviewUrl = await googleReviewUrl(env);
+    const attendanceReady = await reviewAttendanceReady(request, env);
+    const reviewUrl = attendanceReady ? await googleReviewUrl(env) : null;
     const { results: mail } = await env.BOOKINGS_DB.prepare(`
       SELECT n.booking_id, n.kind, j.audience, j.attempts, j.accepted_at, j.last_error
       FROM booking_notices n JOIN booking_mail j ON j.event_key=n.event_key
@@ -295,9 +296,9 @@ async function adminBookings(request, env, url, ctx) {
         ORDER BY created_at DESC LIMIT 200) ORDER BY j.id DESC`).bind(status,status).all();
     for (const row of results) {
       row.mail = mail.filter(job => job.booking_id === row.id);
-      if (row.completed_at) row.review_url = reviewUrl;
+      if (attendanceReady && reviewEligible(row)) row.review_url = reviewUrl;
     }
-    return json({ bookings: results });
+    return json({ bookings: results, review_attendance_protocol: attendanceReady ? REVIEW_ATTENDANCE_PROTOCOL : null });
   }
 
   const match = url.pathname.match(/^\/api\/admin\/bookings\/([0-9a-f-]{36})$/);

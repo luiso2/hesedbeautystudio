@@ -88,6 +88,10 @@ export function bookingMessage(job, env) {
   };
 }
 
+// Resend retains an idempotency key for 24h; old attempted notices need a manual receipt check.
+const safeRetryAge = 23 * 3600;
+const statusNotices = new Set(["confirmed", "declined", "cancelled", "pending"]);
+
 export async function flushBookingMail(env, scope = null, send = fetch) {
   const db = env.BOOKINGS_DB;
   const due = db.prepare(`SELECT j.id,j.attempts,j.audience,n.event_key,n.kind,n.booking_id,n.amount_cents,
@@ -95,15 +99,21 @@ export async function flushBookingMail(env, scope = null, send = fetch) {
       b.requested_time,b.items_json,b.service_name,b.option_name,b.terms_json,b.price_from
     FROM booking_mail j JOIN booking_notices n ON n.event_key=j.event_key
     LEFT JOIN booking_requests b ON b.id=n.booking_id
-    WHERE j.accepted_at IS NULL AND j.retry_at<=unixepoch()
+    WHERE j.accepted_at IS NULL AND j.last_error IS NOT 'superseded' AND j.last_error IS NOT 'review_duplicate_risk' AND j.retry_at<=unixepoch()
       AND (? IS NULL OR n.booking_id=? OR n.event_key=?)
     ORDER BY j.retry_at,j.id LIMIT 12`).bind(scope,scope,scope);
   const { results } = await due.all();
   for (const job of results) {
+    if (job.attempts > 0 && job.created_at <= Math.floor(Date.now()/1000)-safeRetryAge) {
+      await db.prepare(`UPDATE booking_mail SET last_error='review_duplicate_risk'
+        WHERE id=? AND attempts=? AND accepted_at IS NULL AND retry_at<=unixepoch()`).bind(job.id,job.attempts).run();
+      continue;
+    }
     // Lease the job before doing any I/O. An interrupted Worker releases it on timeout.
     const claim = await db.prepare(`UPDATE booking_mail SET retry_at=unixepoch()+120,attempts=attempts+1
-      WHERE id=? AND attempts=? AND accepted_at IS NULL AND retry_at<=unixepoch()`).bind(job.id,job.attempts).run();
+      WHERE id=? AND attempts=? AND accepted_at IS NULL AND last_error IS NOT 'superseded' AND last_error IS NOT 'review_duplicate_risk' AND retry_at<=unixepoch()`).bind(job.id,job.attempts).run();
     if (!claim.meta.changes) continue;
+    const attempt = job.attempts + 1;
     let code = "network";
     try {
       const mail = bookingMessage(job, env);
@@ -111,6 +121,22 @@ export async function flushBookingMail(env, scope = null, send = fetch) {
         code = "configuration_or_address";
         throw new Error(code);
       }
+      if (job.booking_id && statusNotices.has(job.kind)) {
+        code = "status_check_failed";
+        const current = await db.prepare(`SELECT
+          EXISTS(SELECT 1 FROM booking_requests WHERE id=? AND status=?) AND NOT EXISTS(
+            SELECT 1 FROM booking_mail next JOIN booking_notices n ON n.event_key=next.event_key
+            WHERE next.id>? AND next.audience=? AND n.booking_id=?
+              AND n.kind IN ('confirmed','declined','cancelled','pending')
+          ) AS current`).bind(job.booking_id,job.kind,job.id,job.audience,job.booking_id).first();
+        if (current?.current !== 0 && current?.current !== 1) throw Error(code);
+        if (current.current === 0) {
+          await db.prepare(`UPDATE booking_mail SET last_error='superseded'
+            WHERE id=? AND attempts=? AND accepted_at IS NULL`).bind(job.id,attempt).run();
+          continue;
+        }
+      }
+      code = "network";
       const response = await send("https://api.resend.com/emails", {
         // Workers supports manual/follow. Reject redirects below without forwarding credentials.
         method: "POST", redirect: "manual", signal: AbortSignal.timeout(8000),
@@ -126,13 +152,13 @@ export async function flushBookingMail(env, scope = null, send = fetch) {
         throw new Error(code);
       }
       const { id } = await response.json();
-      if (typeof id !== "string" || !id) throw new Error("missing_receipt");
+      if (typeof id !== "string" || !id.trim()) throw new Error("missing_receipt");
       await db.prepare(`UPDATE booking_mail SET accepted_at=unixepoch(),provider_id=?,last_error=NULL
-        WHERE id=?`).bind(id, job.id).run();
+        WHERE id=? AND attempts=? AND accepted_at IS NULL`).bind(id, job.id, attempt).run();
     } catch {
       const delay = Math.min(3600, 60 * 2 ** Math.min(6,job.attempts));
       await db.prepare(`UPDATE booking_mail SET retry_at=unixepoch()+?,last_error=?
-        WHERE id=? AND accepted_at IS NULL`).bind(delay,code,job.id).run();
+        WHERE id=? AND attempts=? AND accepted_at IS NULL`).bind(delay,code,job.id,attempt).run();
       console.error(JSON.stringify({ event:"booking_mail_pending", id:job.id, code }));
     }
   }
