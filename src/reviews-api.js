@@ -51,58 +51,11 @@ export async function reviewRoutes(
   if (!complete && path !== "/api/admin/reviews") return null;
   if (!authorized(request, env.BOOKING_ADMIN_TOKEN))
     return json({ error: "unauthorized" }, 401);
-  if (path === "/api/admin/reviews" && request.method === "GET") {
-    return json({ review_url: await googleReviewUrl(env), reviews: [] });
-  }
-  if (path === "/api/admin/reviews" && request.method === "PUT") {
-    const body = await readBody(request);
-    const value = normalizeReviewUrl(body?.review_url);
-    if (!value && body?.review_url !== "")
-      return json({ error: "invalid_google_review_url" }, 400);
-    await env.BOOKINGS_DB.prepare(
-      "INSERT INTO studio_settings (name, value) VALUES ('google_review_url', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value",
-    )
-      .bind(value || "")
-      .run();
-    return json({ review_url: value });
-  }
-  if (complete && request.method === "POST") {
-    const row = await env.BOOKINGS_DB.prepare(
-      "SELECT id, status, requested_date, requested_time, completed_at FROM booking_requests WHERE id = ?",
-    )
-      .bind(complete[1])
-      .first();
-    const nowTime = new Intl.DateTimeFormat("en-GB", {
-      timeZone: "America/New_York",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    }).format(new Date());
-    const today = miamiToday();
-    if (
-      !row ||
-      row.status !== "confirmed" ||
-      row.requested_date > today ||
-      (row.requested_date === today && row.requested_time > nowTime)
-    )
-      return json({ error: "appointment_not_completed" }, 409);
-    if (!row.completed_at) {
-      row.completed_at = new Date().toISOString();
-      await env.BOOKINGS_DB.prepare(
-        "UPDATE booking_requests SET completed_at = COALESCE(completed_at, ?), updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-      )
-        .bind(row.completed_at, row.id)
-        .run();
-      Object.assign(
-        row,
-        await env.BOOKINGS_DB.prepare(
-          "SELECT completed_at FROM booking_requests WHERE id = ?",
-        )
-          .bind(row.id)
-          .first(),
-      );
-    }
-    return json({ review_url: await googleReviewUrl(env) });
-  }
+  // Recovery version: preserve the stored Google link, but suspend invitation
+  // reads, setting writes and attendance mutations. Public general reviews stay intact.
+  if (path === "/api/admin/reviews" && request.method === "GET")
+    return json({ review_url: null, reviews: [], review_attendance_protocol: null });
+  if (complete || path === "/api/admin/reviews")
+    return json({ error: "review_attendance_unavailable" }, 503);
   return json({ error: "not_found" }, 404);
 }

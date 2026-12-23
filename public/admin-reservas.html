@@ -54,12 +54,28 @@
   <script>
     const $ = (id) => document.getElementById(id);
     let token = sessionStorage.getItem('hesed-booking-admin') || '';
+    const reviewProtocol='attendance-v1';
+    let sessionEpoch=0, loadEpoch=0, sessionController=new AbortController();
+    const stale=()=>new DOMException('Operación anterior','AbortError');
+    const isStale=error=>error?.name==='AbortError';
+    function clearSession(reason) {
+      sessionEpoch++; loadEpoch++; sessionController.abort(); sessionController=new AbortController();
+      token=''; sessionStorage.removeItem('hesed-booking-admin'); $('key').value='';
+      $('cards').replaceChildren(); $('review-url').value='';
+      $('dashboard').classList.add('hidden'); $('review-dashboard').classList.add('hidden'); $('login-panel').classList.remove('hidden');
+      if(reason)message(reason);
+    }
     const statuses = { pending:'Pendiente', confirmed:'Confirmada', declined:'Rechazada', cancelled:'Cancelada' };
     const paymentStatuses = { not_started:'Sin depósito solicitado', awaiting_payment:'Depósito pendiente', paid:'Depósito pagado', refunded:'Depósito reembolsado', expired:'Depósito vencido' };
     const message = (value, error=false) => { $('message').textContent=value; $('message').className=error?'error':''; };
     async function api(path, options={}) {
-      const response=await fetch(path,{...options,headers:{'Authorization':`Bearer ${token}`,'Content-Type':'application/json',...(options.headers||{})}});
+      const epoch=sessionEpoch;
+      if(!token)throw stale();
+      const response=await fetch(path,{...options,cache:'no-store',signal:sessionController.signal,headers:{'Authorization':`Bearer ${token}`,'Content-Type':'application/json','X-Hesed-Review-Protocol':reviewProtocol,...(options.headers||{})}});
+      if(epoch!==sessionEpoch)throw stale();
+      if(response.status===401||response.status===403){clearSession('Sesión no válida. Vuelve a entrar.');throw stale();}
       const data=await response.json();
+      if(epoch!==sessionEpoch)throw stale();
       if(!response.ok) throw new Error(data.error||`HTTP ${response.status}`);
       return data;
     }
@@ -71,13 +87,25 @@
       const text=`Hola ${row.customer_name}, soy María Hesed. Te escribo sobre tu solicitud de ${services} para el ${row.requested_date} a las ${row.requested_time}.`;
       const a=document.createElement('a');a.href=`https://wa.me/${recipient}?text=${encodeURIComponent(text)}`;a.target='_blank';a.rel='noopener';a.textContent='Responder por WhatsApp';return a;
     }
-    function card(row) {
+    // Do not silently reinterpret the legacy manual deposit as a Merktop event.
+    const legacyDeposits={unpaid:'No pagado',paid:'Pagado',refunded:'Reembolsado',waived:'Exonerado'};
+    function paymentView(row) {
+      const merktop=Boolean(row.merktop_link_id || row.merktop_deposit_id || row.payment_event_at ||
+        (row.payment_status && row.payment_status!=='not_started'));
+      const legacy=legacyDeposits[row.deposit_status];
+      if (!merktop) return {label:legacy?'Registro anterior · '+legacy:'Sin depósito solicitado',requested:null};
+      return {label:paymentStatuses[row.payment_status]||'Estado de pago por verificar',
+        requested:row.deposit_cents, legacy:legacy && row.deposit_status!=='unpaid'?'Registro anterior · '+legacy:null};
+    }
+    function card(row, reviewReady) {
+      const payment=paymentView(row);
       const article=document.createElement('article');article.className='booking';
       const status=document.createElement('span');status.className='status';status.textContent=statuses[row.status]||row.status;article.append(status);
       const heading=document.createElement('h2');const items = row.items_json ? JSON.parse(row.items_json) : null; heading.textContent=items?.length > 1 ? `${items.length} servicios · Una cita` : row.service_name+(row.option_name?' · '+row.option_name:'');article.append(heading);
-      article.append(line('Cliente',row.customer_name),line('Fecha preferida',`${row.requested_date} · ${row.requested_time} (Miami)`),line('Teléfono',row.customer_phone),line('Correo',row.customer_email),line('Precio',row.price_cents==null?'Consultar el precio':(row.price_from?'Desde ':'')+`US$${row.price_cents/100}`),line('Pago',paymentStatuses[row.payment_status]||'Sin depósito'));
+      article.append(line('Cliente',row.customer_name),line('Fecha preferida',`${row.requested_date} · ${row.requested_time} (Miami)`),line('Teléfono',row.customer_phone),line('Correo',row.customer_email),line('Precio',row.price_cents==null?'Consultar el precio':(row.price_from?'Desde ':'')+`US$${row.price_cents/100}`),line('Pago',payment.label));
       if(items) for(const item of items) article.append(line(item.name.es+(item.optionName?' · '+item.optionName.es:''),item.price==null?(item.discountPercent?`Cotizar con ${item.discountPercent}% de descuento`:'Consultar el precio'):(item.from?'Desde ':'')+'US$'+item.price));
-      article.append(line('Depósito solicitado',`US$${row.deposit_cents/100}`));
+      if(payment.requested!=null) article.append(line('Depósito solicitado',`US$${payment.requested/100}`));
+      if(payment.legacy) article.append(line('Historial manual (no es un evento Merktop)',payment.legacy));
       if (row.terms_json) {
         const terms = JSON.parse(row.terms_json);
         const details = document.createElement('details');
@@ -95,13 +123,14 @@
       if (row.mail?.length) {
         const details=document.createElement('details');
         const summary=document.createElement('summary');
-        const queued=row.mail.filter(job=>!job.accepted_at);
-        summary.textContent=queued.length ? 'Correos pendientes · '+queued.length : 'Correos enviados al proveedor';
+        const held=row.mail.filter(job=>!job.accepted_at && job.last_error==='review_duplicate_risk');
+        const queued=row.mail.filter(job=>!job.accepted_at && !['superseded','review_duplicate_risk'].includes(job.last_error));
+        summary.textContent=queued.length||held.length ? 'Correos pendientes · '+queued.length+(held.length?' · Revisar entrega · '+held.length:'') : row.mail.some(job=>job.last_error==='superseded')?'Historial de correos':'Correos enviados al proveedor';
         details.append(summary);
         const types={request:'Solicitud',paid:'Pago de reserva',refunded:'Reembolso',extra:'Cobro adicional',balance:'Saldo'};
         for(const job of row.mail){
           const who=job.audience==='studio'?'María':'Cliente';
-          const state=job.accepted_at?'Aceptado por el proveedor':job.last_error?'Reintentando envío':'En cola';
+          const state=job.accepted_at?'Aceptado por el proveedor':job.last_error==='superseded'?'Omitido: cambió el estado de la cita':job.last_error==='review_duplicate_risk'?'Revisar entrega antes de reenviar':job.last_error?'Reintentando envío':'En cola';
           details.append(line((types[job.kind]||statuses[job.kind]||job.kind)+' · '+who,state));
         }
         article.append(details);
@@ -111,27 +140,30 @@
       article.append(phoneLink(row));
       const select=document.createElement('select');select.setAttribute('aria-label','Estado de la reserva');
       for(const [value,label] of Object.entries(statuses)){const option=document.createElement('option');option.value=value;option.textContent=label;select.append(option)}select.value=row.status;article.append(select);
-      const save=document.createElement('button');save.type='button';save.textContent='Guardar estado';save.onclick=async()=>{save.disabled=true;try{await api(`/api/admin/bookings/${row.id}`,{method:'PATCH',body:JSON.stringify({status:select.value})});message('Estado actualizado. Contacta al cliente para avisarle.');await load()}catch(error){message(error.message==='slot_taken'?'Ya hay otra cita confirmada en esa fecha y hora.':`No se pudo actualizar: ${error.message}`,true)}finally{save.disabled=false}};article.append(save);
-      if(row.completed_at) {
-        article.append(line('Atención realizada',row.completed_at.slice(0,10)));
-        if (!row.review_url) return article;
-        const review=document.createElement('a'); review.href=row.review_url;review.textContent='Escribir reseña en Google';review.target='_blank';review.rel='noopener';article.append(review);
-        const copy=document.createElement('button');copy.type='button';copy.textContent='Copiar invitación';copy.onclick=async()=>{try{await navigator.clipboard.writeText(row.review_url);message('Enlace copiado. Compártelo con la clienta.')}catch{message('Abre el enlace de reseña y copia su dirección.',true)}};article.append(copy);
-        const invite=phoneLink(row);invite.textContent='Invitar a opinar por WhatsApp';const address=new URL(invite.href);address.searchParams.set('text',`Hola ${row.customer_name}, gracias por tu visita a María Hesed. Puedes compartir tu experiencia en Google: ${row.review_url}`);invite.href=address.toString();article.append(invite);
+      const save=document.createElement('button');save.type='button';save.textContent='Guardar estado';save.onclick=async()=>{save.disabled=true;try{await api(`/api/admin/bookings/${row.id}`,{method:'PATCH',body:JSON.stringify({status:select.value})});message('Estado actualizado. Contacta al cliente para avisarle.');await load()}catch(error){if(isStale(error))return;message(error.message==='slot_taken'?'Ya hay otra cita confirmada en esa fecha y hora.':`No se pudo actualizar: ${error.message}`,true)}finally{save.disabled=false}};article.append(save);
+      if(row.completed_at) article.append(line('Atención registrada anteriormente',row.completed_at.slice(0,10)));
+      if(!reviewReady || !Number.isSafeInteger(row.attendance_revision) || row.attendance_revision<0) return article;
+      if(row.status==='confirmed' && row.review_attended_at) {
+        article.append(line('Atención confirmada para reseña',row.review_attended_at.slice(0,10)));
+        if(!row.review_url)return article;
+        const freshReview=async()=>{const data=await api(`/api/admin/bookings/${row.id}/complete?attendance_revision=${row.attendance_revision}`);if(data.review_attendance_protocol!==reviewProtocol||!data.review_url)throw Error('review_unavailable');return data.review_url};
+        const copy=document.createElement('button');copy.type='button';copy.textContent='Copiar invitación';copy.onclick=async()=>{copy.disabled=true;try{const link=await freshReview();await navigator.clipboard.writeText(link);message('Enlace copiado. Compártelo con la clienta.')}catch(error){if(isStale(error))return;message('No se pudo verificar la atención o copiar el enlace. Actualiza la lista.',true)}finally{copy.disabled=false}};article.append(copy);
+        const invite=document.createElement('button');invite.type='button';invite.textContent='Invitar a opinar por WhatsApp';invite.onclick=async()=>{invite.disabled=true;try{const link=await freshReview();const address=new URL(phoneLink(row).href);address.searchParams.set('text',`Hola ${row.customer_name}, gracias por tu visita a María Hesed. Puedes compartir tu experiencia en Google: ${link}`);window.location.assign(address.toString())}catch(error){if(isStale(error))return;message('La atención no está confirmada. Actualiza la lista.',true)}finally{invite.disabled=false}};article.append(invite);
       } else if(row.status==='confirmed') {
-        const complete=document.createElement('button');complete.type='button';complete.textContent='Marcar como atendida';complete.style.marginTop='14px';complete.onclick=async()=>{complete.disabled=true;try{await api(`/api/admin/bookings/${row.id}/complete`,{method:'POST'});message('Atención registrada.');await load()}catch{message('Solo puedes marcar una cita confirmada cuya fecha y hora ya hayan pasado.',true)}finally{complete.disabled=false}};article.append(complete);
+        const complete=document.createElement('button');complete.type='button';complete.textContent='Marcar como atendida';complete.style.marginTop='14px';complete.onclick=async()=>{complete.disabled=true;try{const data=await api(`/api/admin/bookings/${row.id}/complete`,{method:'POST',body:JSON.stringify({attendance_revision:row.attendance_revision})});if(data.review_attendance_protocol!==reviewProtocol)throw Error('review_client_reload_required');message('Atención registrada.');await load()}catch(error){if(isStale(error))return;message(['review_client_reload_required','review_attendance_unavailable'].includes(error.message)?'La verificación de reseñas no está disponible. Actualiza la lista.':'Solo puedes marcar una cita confirmada cuya fecha y hora ya hayan pasado.',true)}finally{complete.disabled=false}};article.append(complete);
       }
       return article;
     }
     async function load() {
-      const filter=$('filter').value;const data=await api(`/api/admin/bookings${filter?'?status='+filter:''}`);
-      $('cards').replaceChildren(...data.bookings.map(card));$('count').textContent=`${data.bookings.length} solicitud(es) mostrada(s)`;
-      $('login-panel').classList.add('hidden');$('dashboard').classList.remove('hidden');await loadReviews();
-    }
-    async function loadReviews() {
-      const data = await api('/api/admin/reviews');
-      $('review-url').value = data.review_url || '';
-      $('review-dashboard').classList.remove('hidden');
+      const epoch=sessionEpoch,generation=++loadEpoch,filter=$('filter').value;
+      const [data,reviews]=await Promise.all([api(`/api/admin/bookings${filter?'?status='+filter:''}`),api('/api/admin/reviews').catch(error=>{if(isStale(error))throw error;return null})]);
+      if(generation!==loadEpoch||epoch!==sessionEpoch)throw stale();
+      const reviewReady=data.review_attendance_protocol===reviewProtocol;
+      $('cards').replaceChildren(...data.bookings.map(row=>card(row,reviewReady)));$('count').textContent=`${data.bookings.length} solicitud(es) mostrada(s)`;
+      $('login-panel').classList.add('hidden');$('dashboard').classList.remove('hidden');
+      $('review-url').value=reviews?.review_url||'';$('review-dashboard').classList.toggle('hidden',!reviews || !reviewReady);
+      if(!reviewReady)$('count').textContent+=' · Invitaciones de reseñas temporalmente no disponibles.';
+      if(!reviews)$('count').textContent+=' · Ajustes de reseñas no disponibles.';
     }
     $('google-review-settings').onsubmit = async (event) => {
       event.preventDefault();
@@ -143,13 +175,14 @@
         await load();
         message(value ? 'Enlace de reseñas de Google publicado.' : 'Botón de reseñas oculto.');
       } catch(error) {
+        if(isStale(error))return;
         message(error.message === 'invalid_google_review_url' ? 'Copia el enlace directo de «Pedir reseñas» en el Perfil de Empresa.' : 'No se pudo guardar el enlace.', true);
       } finally { button.disabled = false; }
     };
-    $('login-form').onsubmit=async(event)=>{event.preventDefault();token=$('key').value.trim();try{await load();sessionStorage.setItem('hesed-booking-admin',token);$('key').value='';message('')}catch{message('Clave incorrecta o servicio no disponible.',true)}};
-    $('filter').onchange=()=>load().catch(error=>message(error.message,true));
-    $('logout').onclick=()=>{token='';sessionStorage.removeItem('hesed-booking-admin');$('dashboard').classList.add('hidden');$('review-dashboard').classList.add('hidden');$('login-panel').classList.remove('hidden');message('Sesión cerrada.')};
-    if(token)load().catch(()=>{token='';sessionStorage.removeItem('hesed-booking-admin')});
+    $('login-form').onsubmit=async(event)=>{event.preventDefault();sessionEpoch++;loadEpoch++;sessionController.abort();sessionController=new AbortController();token=$('key').value.trim();try{await load();sessionStorage.setItem('hesed-booking-admin',token);$('key').value='';message('')}catch(error){if(!isStale(error))clearSession('Clave incorrecta o servicio no disponible.')}};
+    $('filter').onchange=()=>load().catch(error=>{if(!isStale(error))message(error.message,true)});
+    $('logout').onclick=()=>clearSession('Sesión cerrada.');
+    if(token)load().catch(error=>{if(!isStale(error))clearSession('No se pudo cargar la sesión.')});
   </script>
 </body>
 </html>

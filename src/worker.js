@@ -287,7 +287,8 @@ async function adminBookings(request, env, url, ctx) {
       ? env.BOOKINGS_DB.prepare("SELECT * FROM booking_requests WHERE status = ? ORDER BY created_at DESC LIMIT 200").bind(status)
       : env.BOOKINGS_DB.prepare("SELECT * FROM booking_requests ORDER BY created_at DESC LIMIT 200");
     const { results } = await statement.all();
-    const reviewUrl = await googleReviewUrl(env);
+    // Booking-continuity recovery: never expose invitations from historical completion.
+    const reviewUrl = null;
     const { results: mail } = await env.BOOKINGS_DB.prepare(`
       SELECT n.booking_id, n.kind, j.audience, j.attempts, j.accepted_at, j.last_error
       FROM booking_notices n JOIN booking_mail j ON j.event_key=n.event_key
