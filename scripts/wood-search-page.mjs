@@ -2,6 +2,8 @@ import catalog from "../src/booking-catalog.json" with { type: "json" };
 import { servicePricing } from "../src/promotion.js";
 import { alternateTags, booking, business, domain, home, priceMarkup, woodPaths } from "./search-html.mjs";
 
+import { catalogNavigation } from "./search-navigation.mjs";
+
 const treatment = catalog.find(item => item.id === "maderoterapia-corporal");
 const escaped = value => String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const picture = "/img/maderoterapia-rodillos-abdomen-poster.webp";
@@ -44,6 +46,7 @@ export function woodTherapyPage(lang) {
   const canonical = domain + woodPaths[lang];
   const request = booking[lang] + "?service=" + treatment.id;
   const quote = servicePricing(treatment.price);
+  const nav = catalogNavigation(lang, "wood");
   const graph = {
     "@context": "https://schema.org",
     "@graph": [
@@ -51,10 +54,7 @@ export function woodTherapyPage(lang) {
       { "@type": "Service", "@id": canonical + "#servicio", url: canonical, name: c.heading, description: c.description, image: domain + picture,
         provider: { "@id": business["@id"] }, areaServed: { "@type": "City", name: "West Miami" },
         offers: { "@type": "Offer", price: quote.price, priceCurrency: "USD", url: domain + request } },
-      { "@type": "BreadcrumbList", itemListElement: [
-        { "@type": "ListItem", position: 1, name: c.home, item: domain + home[lang] },
-        { "@type": "ListItem", position: 2, name: c.label, item: canonical },
-      ] },
+      nav.breadcrumb,
     ],
   };
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -64,12 +64,12 @@ export function woodTherapyPage(lang) {
 <link rel="icon" href="/maria-hesed-icon.png"><link rel="stylesheet" href="/marca.css"><link rel="stylesheet" href="/studio-fonts.css"><link rel="stylesheet" href="/catalogo.css">
 <script type="application/ld+json">${JSON.stringify(graph).replaceAll("<", "\\u003c")}</script></head>
 <body class="studio-page"><header><a class="brand" href="${home[lang]}"><img class="studio-logo" src="/maria-hesed-mark.webp" alt="María Hesed · Aesthetic Studio" width="990" height="571"></a><a href="${woodPaths[alt]}" hreflang="${alt}" lang="${alt}">${alt === "en" ? "English" : "Español"}</a></header>
-<main><section class="intro"><div><h1>${escaped(c.heading)}</h1><p>${escaped(c.intro)}</p>
+<main>${nav.trail}<section class="intro"><div><h1>${escaped(c.heading)}</h1><p>${escaped(c.intro)}</p>
 <p class="price">${escaped(c.session)}: ${priceMarkup(treatment.price)}</p>
 <a class="book" href="${request}">${escaped(c.book)}</a></div>
 <img src="${picture}" alt="${escaped(c.imageAlt)}" width="480" height="360" decoding="async"></section>
 <section class="guide"><h2>${escaped(c.details)}</h2>${c.paragraphs.map(p => `<p>${escaped(p)}</p>`).join("")}
 <p><a href="https://wa.me/17867095791">${escaped(c.contact)}</a></p>
-<p><a href="${c.allPath}">${escaped(c.all)}</a></p></section></main>
+<p><a href="${c.allPath}">${escaped(c.all)}</a></p></section>${nav.related}</main>
 <footer><a href="${home[lang]}">María Hesed · Aesthetic Studio</a><span>West Miami, FL 33144</span><a href="tel:+17867095791">(786) 709-5791</a></footer></body></html>`;
 }
