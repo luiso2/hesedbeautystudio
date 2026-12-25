@@ -34,6 +34,7 @@ function createTestD1() {
     "0008_booking_mail.sql",
     "0009_whatsapp_ai_booking.sql",
     "0010_whatsapp_reminders.sql",
+    "0011_negotiation_20_and_maria_notify.sql",
   ]) {
     sql.exec(readFileSync(new URL("../migrations/" + name, import.meta.url), "utf8"));
   }
@@ -207,8 +208,10 @@ test("end-to-end WhatsApp webhook: verification, phone filter, negotiation 15->2
 
   const sentWhatsApp = [];
   const typingCalls = [];
+  const mariaMessages = [];
   const mockSend = async (url, init) => {
     const body = JSON.parse(init.body);
+    if (body.to === "17867095791") { mariaMessages.push(body); return Response.json({ messages: [{ id: "maria." + mariaMessages.length }] }); }
     if (body.status === "read") {
       typingCalls.push(body);
       return Response.json({ success: true });
@@ -224,18 +227,6 @@ test("end-to-end WhatsApp webhook: verification, phone filter, negotiation 15->2
   };
 
   const aiQueue = [
-    // Turn 1: client hesitates -> negotiate 25%
-    {
-      reply: "Entiendo totalmente, por eso quiero darte nuestra Oferta de Año Nuevo del 25% en el Facial Deep Clean.",
-      language: "es",
-      action: "negotiate_25",
-      items: [{ serviceId: "facial-deep-clean" }],
-      date: "2026-12-28",
-      time: "10:00",
-      customer_name: "Sofía Pérez",
-      customer_email: "sofia@example.com",
-      terms_accepted: true,
-    },
     // Turn 2: client creates booking at 25%
     {
       reply: "Perfecto Sofía, aquí tienes tu resumen y tu link de depósito para asegurar el horario.",
@@ -372,22 +363,22 @@ test("end-to-end WhatsApp webhook: verification, phone filter, negotiation 15->2
     await postWa("1533339776526149", "wamid.2", "17865551234", "Sí, acepto los términos, reserva el lunes a las 10");
     assert.equal(sentWhatsApp.length, 2);
     assert.match(sentWhatsApp[1].text, /https:\/\/payments\.merktop\.com\/pay\/d\//);
-    assert.equal(sentWhatsApp[1].text.includes("tot=9375"), true);
+    assert.equal(sentWhatsApp[1].text.includes("tot=10000"), true, "booking created at the negotiated 20%");
     assert.equal(sentWhatsApp[1].text.includes("789"), false);
 
     const conv2 = await db.prepare("SELECT booking_id, discount_tier FROM wa_conversations WHERE phone = '17865551234'").first();
-    assert.equal(conv2.discount_tier, 25);
+    assert.equal(conv2.discount_tier, 20);
     assert.ok(conv2.booking_id);
 
     // Turn 3: negotiate 30% on existing unpaid booking -> updates same booking_requests row to $87.50
     await postWa("1533339776526149", "wamid.3", "17865551234", "Aún se me sale un poco del presupuesto, mejor lo pienso");
     assert.equal(sentWhatsApp.length, 3);
-    assert.equal(sentWhatsApp[2].text.includes("tot=8750"), true);
+    assert.equal(sentWhatsApp[2].text.includes("tot=9375"), true, "next hesitation steps 20% -> 25%");
     assert.equal(sentWhatsApp[2].text.includes("789"), false);
 
     const updatedBooking = await db.prepare("SELECT deposit_cents, payment_total_cents FROM booking_requests WHERE id = ?").bind(conv2.booking_id).first();
     assert.equal(updatedBooking.deposit_cents, 4000);
-    assert.equal(updatedBooking.payment_total_cents, 8750);
+    assert.equal(updatedBooking.payment_total_cents, 9375);
 
     // 4. Merktop deposit.paid webhook arrives -> marks paid, queues wa_outbox, sends confirmation + EXACT STREET ADDRESS!
     const ts = Math.floor(Date.now() / 1000);
@@ -400,7 +391,7 @@ test("end-to-end WhatsApp webhook: verification, phone filter, negotiation 15->2
         link_id: linkId,
         ref: conv2.booking_id,
         amount_paid: 4000,
-        amount_total: 8750,
+        amount_total: 9375,
         currency: "usd",
         status: "deposit_paid",
       },
@@ -472,6 +463,7 @@ function createFlowD1() {
     "0008_booking_mail.sql",
     "0009_whatsapp_ai_booking.sql",
     "0010_whatsapp_reminders.sql",
+    "0011_negotiation_20_and_maria_notify.sql",
   ]) {
     sql.exec(readFileSync(new URL("../migrations/" + name, import.meta.url), "utf8"));
   }
@@ -508,8 +500,10 @@ function mockMerktop() {
 function harness({ profileName = "Laura Gómez", typingStatus = 200 } = {}) {
   const db = createFlowD1();
   const calls = [];
+  const mariaMessages = [];
   const send = async (url, init) => {
     const body = JSON.parse(init.body);
+    if (body.to === "17867095791") { mariaMessages.push(body); return Response.json({ messages: [{ id: "maria." + mariaMessages.length }] }); }
     calls.push({ url, body, at: Date.now() });
     if (body.status === "read") return Response.json({ success: typingStatus === 200 }, { status: typingStatus });
     return Response.json({ messages: [{ id: "wamid.out." + calls.length }] });
@@ -543,7 +537,7 @@ function harness({ profileName = "Laura Gómez", typingStatus = 200 } = {}) {
     : { type: "list_reply", list_reply: { id, title: "x" } } });
   const replies = () => calls.filter((c) => c.body.status !== "read").map((c) => c.body);
   const last = () => replies().at(-1);
-  return { db, calls, env, text, tap, replies, last, send };
+  return { db, calls, env, text, tap, replies, last, send, mariaMessages };
 }
 
 const rowsOf = (payload) => (payload.interactive?.action?.sections || []).flatMap((s) => s.rows);
@@ -611,7 +605,7 @@ test("tap flow: categories -> services with prices -> days -> hours -> email -> 
     await h.tap("svc:facial-deep-clean");
     p = h.last();
     assert.equal(p.interactive.action.button, "Elegir día y hora");
-    const media = h.replies().at(-2);
+    const media = h.replies().find((r) => r.type === "image" || r.type === "video");
     assert.equal(media.type, "image", "service preview image sent before the slot list");
     const sections = p.interactive.action.sections;
     assert.ok(sections.length >= 1 && sections.every((sec) => /^(Dom|Lun|Mar|Mié|Jue|Vie|Sáb) \d{1,2} [A-Z][a-z]{2}$/.test(sec.title)));
@@ -652,15 +646,19 @@ test("tap flow: categories -> services with prices -> days -> hours -> email -> 
     // Typing indicator precedes each inbound reply; media + list can share one inbound message.
     const order = h.calls.map((c) => (c.body.status === "read" ? "typing" : "reply"));
     assert.equal(order[0], "typing");
-    assert.equal(order.filter((x) => x === "typing").length, 4);
+    assert.equal(order.filter((x) => x === "typing").length, 5);
     for (let k = 1; k < order.length; k++) if (order[k] === "typing") assert.equal(order[k - 1], "reply");
 
     // Hesitation on the unpaid booking -> 25% then 30%, each with a new signed cta_url button
     await h.text("Está un poco caro");
     p = h.last();
     assert.equal(p.interactive.type, "cta_url");
-    assert.match(p.interactive.action.parameters.url, /tot=9375/);
+    assert.match(p.interactive.action.parameters.url, /tot=10000/);
     await h.text("Se me sale del presupuesto");
+    p = h.last();
+    assert.equal(p.interactive.type, "cta_url");
+    assert.match(p.interactive.action.parameters.url, /tot=9375/);
+    await h.text("No me interesa");
     p = h.last();
     assert.equal(p.interactive.type, "cta_url");
     assert.match(p.interactive.action.parameters.url, /tot=8750/);
@@ -800,7 +798,7 @@ test("no confirmation email before payment; deposit.paid stores the payer email 
     const before = await h.db.prepare("SELECT customer_email, payment_status FROM booking_requests WHERE id = ?").bind(bookingId).first();
     assert.equal(before.customer_email, null);
     assert.equal(before.payment_status, "awaiting_payment");
-    const mailBefore = await h.db.prepare("SELECT COUNT(*) AS n FROM booking_mail m JOIN booking_notices n ON n.event_key = m.event_key WHERE n.booking_id = ?").bind(bookingId).first();
+    const mailBefore = await h.db.prepare("SELECT COUNT(*) AS n FROM booking_mail m JOIN booking_notices n ON n.event_key = m.event_key WHERE n.booking_id = ? AND m.audience = 'customer'").bind(bookingId).first();
     assert.equal(mailBefore.n, 0, "zero emails queued for an unpaid WhatsApp booking");
 
     const res = await payDeposit(h.env, bookingId, { email: "payer@example.com" });
@@ -949,7 +947,7 @@ test("public website pages no longer show María's old number and use +1 (304) 8
       if (["node_modules", ".git", "dist", ".wrangler"].includes(name)) continue;
       const full = dir + "/" + name;
       if (statSync(full).isDirectory()) walk(full);
-      else if (/\.(html|mjs|js|css|json|xml|txt|md)$/.test(name) && !full.includes("/test/")) files.push(full);
+      else if (/\.(html|mjs|js|css|json|xml|txt|md)$/.test(name) && !full.includes("/test/") && !full.endsWith("/src/maria-notify.js")) files.push(full);
     }
   };
   walk(root.pathname.replace(/\/$/, ""));
@@ -958,4 +956,208 @@ test("public website pages no longer show María's old number and use +1 (304) 8
   const home = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.match(home, /tel:\+13048505513/);
   assert.match(home, /\+1 \(304\) 850-5513/);
+});
+
+
+// ---------------------------------------------------------------- t450u refinements
+
+test("negotiation ladder: no me interesa / lo voy a pensar / está caro step 20 -> 25 -> 30 with exact signed payment links", async () => {
+  const restore = mockMerktop();
+  try {
+    for (const phrase of ["no me interesa", "lo voy a pensar", "está caro"]) {
+      const h = harness();
+      const bookingId = await bookFacialViaTaps(h);
+      const expected = [[20, "tot=10000"], [25, "tot=9375"], [30, "tot=8750"]];
+      for (const [tier, tot] of expected) {
+        await h.text(phrase);
+        const p = h.last();
+        assert.equal(p.interactive?.type, "cta_url", phrase + " -> " + tier + "% shows Pagar depósito button");
+        assert.match(p.interactive.action.parameters.display_text, /^Pagar depósito/);
+        const url = p.interactive.action.parameters.url;
+        assert.match(url, /^https:\/\/payments\.merktop\.com\/pay\/d\//);
+        assert.ok(url.includes(tot), phrase + " at " + tier + "% link has " + tot + ": " + url);
+        assert.match(url, /sig=[0-9a-f]{64}/);
+        const conv = await h.db.prepare("SELECT discount_tier, booking_id FROM wa_conversations WHERE phone = '17865550123'").first();
+        assert.equal(conv.discount_tier, tier, phrase);
+        assert.equal(conv.booking_id, bookingId, "same booking updated");
+        const b = await h.db.prepare("SELECT payment_total_cents FROM booking_requests WHERE id = ?").bind(bookingId).first();
+        assert.equal(b.payment_total_cents, Number(tot.slice(4)), "booking total recalculated at " + tier + "%");
+      }
+      await h.text("muy caro");
+      assert.match(bodyOf(h.last()), /30%/);
+      const conv = await h.db.prepare("SELECT discount_tier FROM wa_conversations WHERE phone = '17865550123'").first();
+      assert.equal(conv.discount_tier, 30, "never above 30%");
+    }
+  } finally {
+    restore();
+  }
+});
+
+test("hesitation before choosing a slot offers 20% as cortesía and asks about first visit, then shows updated price", async () => {
+  const restore = mockMerktop();
+  try {
+    const h = harness();
+    await h.text("Hola");
+    await h.tap("cat:faciales");
+    await h.tap("svc:facial-deep-clean");
+    await h.text("lo voy a pensar");
+    const texts = h.replies().map(bodyOf).join("\n");
+    assert.match(texts, /20%/);
+    assert.match(texts, /primera vez con nosotras/);
+    assert.match(texts, /US\$100/);
+    assert.equal(h.last().interactive.action.button, "Elegir día y hora");
+    const conv = await h.db.prepare("SELECT discount_tier FROM wa_conversations WHERE phone = '17865550123'").first();
+    assert.equal(conv.discount_tier, 20);
+  } finally {
+    restore();
+  }
+});
+
+test("two-beat availability: one-moment text, typing indicator, then the day and time list", async () => {
+  const restore = mockMerktop();
+  try {
+    const h = harness();
+    await h.text("Hola");
+    await h.tap("cat:faciales");
+    const before = h.calls.length;
+    await h.tap("svc:facial-deep-clean");
+    const seq = h.calls.slice(before).map((c) => c.body);
+    const beatIdx = seq.findIndex((b) => b.type === "text" && /Dame un segundo|déjame ver los horarios/.test(b.text.body));
+    assert.ok(beatIdx >= 0, "one-moment text sent first");
+    const pauseIdx = seq.findIndex((b, i) => i > beatIdx && b.status === "read" && b.typing_indicator?.type === "text");
+    assert.ok(pauseIdx > beatIdx, "typing indicator after the one-moment text");
+    const listIdx = seq.findIndex((b) => b.interactive?.action?.button === "Elegir día y hora");
+    assert.ok(listIdx > pauseIdx, "slot list after the typing pause");
+
+    const h2 = harness();
+    await h2.text("Hola");
+    await h2.tap("cat:faciales");
+    await h2.tap("svc:facial-deep-clean");
+    const before2 = h2.calls.length;
+    await h2.text("qué días tienen disponibles?");
+    const seq2 = h2.calls.slice(before2).map((c) => c.body);
+    assert.ok(seq2.some((b) => b.type === "text" && /Dame un segundo|déjame ver los horarios/.test(b.text.body)), "availability question gets the one-moment beat");
+    assert.equal(h2.last().interactive.action.button, "Elegir día y hora");
+  } finally {
+    restore();
+  }
+});
+
+test("zero overlap: booked and recent pending slots excluded, duration overlap excluded, stale pending released", async () => {
+  const db = createFlowD1();
+  const now = new Date("2026-12-26T12:00:00Z");
+  const ins = (id, time, status, pay, option, created) => db.prepare(
+    "INSERT INTO booking_requests (id, service_id, option_id, service_name, requested_date, requested_time, customer_name, customer_phone, status, payment_status, created_at) VALUES (?, 'masaje-relajante-sueco', ?, 'Masaje', '2026-12-28', ?, 'Ana', '17865550001', ?, ?, ?)",
+  ).bind(id, option, time, status, pay, created).run();
+  await ins("c1", "10:00", "confirmed", "paid", "90-min", "2026-12-20 10:00:00");
+  await ins("p1", "14:00", "pending", "awaiting_payment", null, "2026-12-26 11:50:00");
+  await ins("p2", "16:00", "pending", "awaiting_payment", null, "2026-12-26 10:00:00");
+  const r = await getAvailableSlots(db, "2026-12-28", 60, now);
+  assert.equal(r.slots.includes("10:00"), false, "booked slot excluded");
+  assert.equal(r.slots.includes("11:00"), false, "90-min booking at 10:00 also blocks 11:00");
+  assert.equal(r.slots.includes("12:00"), true);
+  assert.equal(r.slots.includes("14:00"), false, "recent pending hold blocks the slot");
+  assert.equal(r.slots.includes("16:00"), true, "pending older than 30 min no longer holds");
+  const r90 = await getAvailableSlots(db, "2026-12-28", 90, now);
+  assert.equal(r90.slots.includes("09:00"), false, "a 90-min service at 09:00 would run into the 10:00 booking");
+  assert.equal(r90.slots.includes("13:00"), false, "a 90-min service at 13:00 would run into the 14:00 hold");
+});
+
+test("client asking for a taken time or a closed Sunday gets a polite notice and the nearest real slots", async () => {
+  const restore = mockMerktop();
+  try {
+    const h = harness();
+    await h.db.prepare(
+      "INSERT INTO booking_requests (id, service_id, service_name, requested_date, requested_time, customer_name, customer_phone, status, payment_status) VALUES ('taken1', 'facial-deep-clean', 'Facial', '2026-12-28', '10:00', 'Ana', '17865550001', 'confirmed', 'paid')",
+    ).run();
+    await h.text("Hola");
+    await h.tap("cat:faciales");
+    await h.tap("svc:facial-deep-clean");
+    await h.text("quiero el lunes a las 10am");
+    const replies = h.replies();
+    const notice = replies.find((r) => r.type === "text" && /no están disponibles/.test(r.text.body));
+    assert.ok(notice, "says the requested time is unavailable");
+    const list = h.last();
+    assert.equal(list.interactive.action.button, "Elegir día y hora");
+    const ids = rowsOf(list).map((r) => r.id);
+    assert.equal(ids.includes("slot:2026-12-28:10:00"), false, "taken slot not offered");
+    assert.ok(ids.some((x) => x.startsWith("slot:")), "nearest real slots offered");
+
+    await h.text("el domingo");
+    const closed = h.replies().find((r) => r.type === "text" && /estamos cerradas/.test(r.text.body));
+    assert.ok(closed, "says Sunday is closed");
+    assert.equal(h.last().interactive.action.button, "Elegir día y hora");
+    assert.equal(rowsOf(h.last()).some((r) => r.id.startsWith("slot:2026-12-27")), false);
+  } finally {
+    restore();
+  }
+});
+
+test("María gets email and WhatsApp on new lead, booking, payment, reschedule and cancel, without spam", async () => {
+  const restore = mockMerktop();
+  const mariaGlobal = [];
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    try {
+      const body = JSON.parse(init?.body || "{}");
+      if (body.to === "17867095791") { mariaGlobal.push(body); return Response.json({ messages: [{ id: "mg" }] }); }
+    } catch {}
+    return prevFetch(url, init);
+  };
+  try {
+    const { miamiWallTimeToMs } = await import("../src/whatsapp-reminders.js");
+    const h = harness();
+    const studioMail = async (kind) => (await h.db.prepare("SELECT COUNT(*) AS n FROM booking_mail m JOIN booking_notices n ON n.event_key = m.event_key WHERE n.kind = ? AND m.audience = 'studio'").bind(kind).first()).n;
+
+    await h.text("Hola");
+    assert.equal(h.mariaMessages.length, 1, "lead notified once when she shares her name");
+    assert.match(h.mariaMessages[0].text.body, /Nueva clienta/);
+    assert.equal(await studioMail("wa_lead"), 1, "lead email queued for María");
+    await h.text("gracias");
+    await h.tap("cat:faciales");
+    await h.tap("svc:facial-deep-clean");
+    await h.text("ok");
+    assert.equal(h.mariaMessages.length, 1, "no spam on casual messages or service taps after the lead ping");
+    assert.equal(await studioMail("wa_lead"), 1);
+
+    const slot = rowsOf(h.replies().filter((r) => r.interactive?.action?.button === "Elegir día y hora").at(-1)).find((r) => r.id.startsWith("slot:"));
+    await h.tap(slot.id);
+    assert.equal(h.mariaMessages.length, 2, "pending booking notified");
+    assert.match(h.mariaMessages[1].text.body, /pendiente de depósito/);
+    assert.match(h.mariaMessages[1].text.body, /Descuento: 15%/);
+    assert.equal(await studioMail("wa_booking"), 1, "booking email queued for María");
+
+    const conv = await h.db.prepare("SELECT booking_id FROM wa_conversations WHERE phone = '17865550123'").first();
+    const id = conv.booking_id;
+    const ts = Math.floor(Date.now() / 1000);
+    const ev = { id: "evt_" + "c".repeat(32), type: "deposit.paid", created: ts, data: { deposit_id: "dep_maria_1", link_id: paymentLinks["facial-deep-clean"], ref: id, amount_paid: 4000, amount_total: 10625, currency: "usd", status: "deposit_paid", customer_email: "laura@example.com" } };
+    const body = JSON.stringify(ev);
+    const sig = await flowHmacHex("w", ts + "." + body);
+    const res = await worker.fetch(new Request("https://mariahesed.com/api/merktop/webhook", { method: "POST", headers: { "Content-Type": "application/json", "merktop-event-id": ev.id, "merktop-signature": "t=" + ts + ",v1=" + sig }, body }), h.env, null);
+    assert.equal(res.status, 200);
+    assert.equal(mariaGlobal.filter((m) => /Depósito pagado/.test(m.text.body)).length, 1, "payment notified to María on WhatsApp");
+    const paidStudio = await h.db.prepare("SELECT COUNT(*) AS n FROM booking_mail m JOIN booking_notices n ON n.event_key = m.event_key WHERE n.booking_id = ? AND n.kind = 'paid' AND m.audience = 'studio'").bind(id).first();
+    assert.equal(paidStudio.n, 1, "payment emails María once");
+
+    const apptRow = await h.db.prepare("SELECT requested_date, requested_time FROM booking_requests WHERE id = ?").bind(id).first();
+    const appt = miamiWallTimeToMs(apptRow.requested_date, apptRow.requested_time);
+    const realNow = Date.now;
+    try {
+      Date.now = () => appt - 72 * 3600000;
+      await h.tap("rem:resched:" + id);
+      const next = rowsOf(h.last()).find((r) => r.id.startsWith("slot:"));
+      await h.tap(next.id);
+      assert.equal(h.mariaMessages.filter((m) => /reagendada/.test(m.text.body)).length, 1, "reschedule notified on WhatsApp");
+      assert.match(h.mariaMessages.find((m) => /reagendada/.test(m.text.body)).text.body, /Horario anterior/);
+      await h.tap("rem:cancel:" + id);
+      await h.tap("rem:cancelok:" + id);
+      assert.equal(h.mariaMessages.filter((m) => /cancelada/.test(m.text.body)).length, 1, "cancellation notified on WhatsApp");
+    } finally {
+      Date.now = realNow;
+    }
+    for (const m of [...h.mariaMessages, ...mariaGlobal]) assert.equal(m.to, "17867095791");
+  } finally {
+    globalThis.fetch = prevFetch;
+    restore();
+  }
 });

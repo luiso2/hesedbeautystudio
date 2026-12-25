@@ -3,6 +3,7 @@ import { bookingDetails } from "./booking-details.js";
 import { scheduleMail, flushBookingMail } from "./booking-mail.js";
 import { handleWhatsAppWebhook } from "./whatsapp-bot.js";
 import { sendDueReminders } from "./whatsapp-reminders.js";
+import { scheduleMariaNotification } from "./maria-notify.js";
 import { flushWhatsAppOutbox, scheduleWhatsApp } from "./whatsapp-outbox.js";
 import { dispatchFollowups } from "./loyalty-followups.js";
 import { loyaltyRoute, flushLoyalty } from "./loyalty.js";
@@ -288,6 +289,30 @@ async function merktopWebhook(request, env, ctx) {
   }
   scheduleMail(ctx, env, data.ref);
   scheduleWhatsApp(ctx, env, data.ref);
+  if (paid) {
+    try {
+      const wa = await db.prepare("SELECT phone FROM wa_conversations WHERE booking_id = ?").bind(data.ref).first();
+      if (wa) {
+        const b = await db.prepare("SELECT customer_name, customer_phone, customer_email, service_name, option_name, requested_date, requested_time, payment_total_cents, payment_status FROM booking_requests WHERE id = ?").bind(data.ref).first();
+        if (b?.payment_status === "paid") {
+          scheduleMariaNotification(ctx, env, {
+            type: "paid",
+            bookingId: data.ref,
+            phone: b.customer_phone,
+            name: b.customer_name,
+            service: [b.service_name, b.option_name].filter(Boolean).join(" "),
+            date: b.requested_date,
+            time: b.requested_time,
+            email: b.customer_email,
+            totalCents: b.payment_total_cents,
+            emailAlreadySent: true,
+          });
+        }
+      }
+    } catch (err) {
+      console.error(JSON.stringify({ event: "maria_paid_notify_failed", message: String(err?.message || err).slice(0, 160) }));
+    }
+  }
   return json({ ok: true });
 }
 

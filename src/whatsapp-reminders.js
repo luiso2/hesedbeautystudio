@@ -2,6 +2,7 @@
 // in-chat confirm / reschedule / cancel with the 60-minute reschedule cutoff,
 // and notifications to María by email.
 import { scheduleMail } from "./booking-mail.js";
+import { scheduleMariaNotification } from "./maria-notify.js";
 import { cartDurationMinutes, getAvailableSlots } from "./whatsapp-availability.js";
 import { normalizePhone } from "./whatsapp-outbox.js";
 import {
@@ -180,7 +181,7 @@ async function slotTaken(db, booking, date, time) {
  * Handles reminder buttons and reschedule/cancel intents.
  * Returns { payloads, patch } or null if not applicable.
  */
-export async function handleAppointmentManagement(env, ctx, { conv, text, replyId, lang, now }) {
+export async function handleAppointmentManagement(env, ctx, { conv, text, replyId, lang, now, send = fetch }) {
   const db = env.BOOKINGS_DB;
   const to = conv.phone;
   const en = lang === "en";
@@ -253,6 +254,16 @@ export async function handleAppointmentManagement(env, ctx, { conv, text, replyI
     ).bind(booking.id).run();
     // Status trigger notifies María (and the client by email) about the cancellation.
     scheduleMail(ctx, env, booking.id);
+    scheduleMariaNotification(ctx, env, {
+      type: "cancelled",
+      bookingId: booking.id,
+      phone: booking.customer_phone,
+      name: booking.customer_name,
+      service: booking.service_name,
+      date: booking.requested_date,
+      time: booking.requested_time,
+      emailAlreadySent: true,
+    }, send);
     payloads.push(textMessage(to, en
       ? "Your appointment on " + whenLabel(booking, lang) + " has been cancelled. María has been notified."
       : "Tu cita del " + whenLabel(booking, lang) + " quedó cancelada. María ya fue notificada."));
@@ -295,6 +306,18 @@ export async function handleAppointmentManagement(env, ctx, { conv, text, replyI
       throw err;
     }
     await notifyStudio(env, ctx, booking.id, "rescheduled", String(Math.floor(now.getTime() / 1000)));
+    scheduleMariaNotification(ctx, env, {
+      type: "rescheduled",
+      bookingId: booking.id,
+      phone: booking.customer_phone,
+      name: booking.customer_name,
+      service: booking.service_name,
+      previousDate: booking.requested_date,
+      previousTime: booking.requested_time,
+      date,
+      time,
+      emailAlreadySent: true,
+    }, send);
     const updated = { ...booking, requested_date: date, requested_time: time };
     payloads.push(textMessage(to, en
       ? "Done. Your appointment moved from " + previous + " to " + whenLabel(updated, lang) + ". María has been notified."

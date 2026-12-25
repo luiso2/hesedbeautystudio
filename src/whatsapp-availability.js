@@ -126,7 +126,7 @@ export async function getAvailableSlots(db, dateStr, durationMinutes = 60, now =
   for (const row of results || []) {
     const isFirm = row.status === "confirmed" || row.payment_status === "paid";
     let isActiveHold = false;
-    if (!isFirm && row.payment_status === "awaiting_payment" && row.created_at) {
+    if (!isFirm && row.status === "pending" && row.created_at) {
       const createdMs = Date.parse(String(row.created_at).replace(" ", "T") + "Z");
       if (!Number.isNaN(createdMs) && createdMs >= thirtyMinAgoMs) isActiveHold = true;
     }

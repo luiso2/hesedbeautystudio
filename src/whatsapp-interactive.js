@@ -11,6 +11,7 @@ import {
 } from "./whatsapp-availability.js";
 import {
   isConsultOnlyItem,
+  nextDiscountTier,
   normalizeDiscountTier,
   priceWithDiscount,
   resolveCartWithDiscount,
@@ -560,6 +561,57 @@ export function consultPayload(to, { lang, serviceLabel }) {
   });
 }
 
+
+const WEEKDAY_INDEX = { domingo: 0, sunday: 0, lunes: 1, monday: 1, martes: 2, tuesday: 2, "miércoles": 3, miercoles: 3, wednesday: 3, jueves: 4, thursday: 4, viernes: 5, friday: 5, "sábado": 6, sabado: 6, saturday: 6 };
+
+export function parseRequestedMoment(text, now = new Date()) {
+  const t = String(text || "").toLowerCase();
+  const today = miamiNowParts(now).date;
+  const base = new Date(today + "T12:00:00Z");
+  const iso = (d) => d.toISOString().slice(0, 10);
+  let date = null;
+  if (/\bpasado ma[ñn]ana\b/.test(t)) { const d = new Date(base); d.setUTCDate(d.getUTCDate() + 2); date = iso(d); }
+  else if (/\bma[ñn]ana\b|\btomorrow\b/.test(t)) { const d = new Date(base); d.setUTCDate(d.getUTCDate() + 1); date = iso(d); }
+  else if (/\bhoy\b|\btoday\b/.test(t)) date = today;
+  else {
+    const isoMatch = t.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+    if (isoMatch) date = isoMatch[1];
+    else {
+      for (const [word, idx] of Object.entries(WEEKDAY_INDEX)) {
+        if (new RegExp("\\b" + word + "\\b").test(t)) {
+          const d = new Date(base);
+          const diff = (idx - d.getUTCDay() + 7) % 7 || 7;
+          d.setUTCDate(d.getUTCDate() + diff);
+          date = iso(d);
+          break;
+        }
+      }
+      const dm = t.match(/\b(?:el |día |dia )?(\d{1,2})\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b/);
+      if (!date && dm) {
+        const months = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+        let year = Number(today.slice(0, 4));
+        const month = months.indexOf(dm[2]) + 1;
+        if (month < Number(today.slice(5, 7))) year++;
+        date = year + "-" + String(month).padStart(2, "0") + "-" + String(dm[1]).padStart(2, "0");
+      }
+    }
+  }
+  let time = null;
+  const tm = t.match(/\b(?:a las |las |at )?(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)\b/) || t.match(/\b(?:a las|las|at)\s+(\d{1,2})(?::(\d{2}))?\b/);
+  if (tm) {
+    let h = Number(tm[1]);
+    const m = Number(tm[2] || 0);
+    const ap = (tm[3] || "").replace(/\./g, "");
+    if (ap === "pm" && h < 12) h += 12;
+    if (ap === "am" && h === 12) h = 0;
+    if (!ap && h >= 1 && h <= 7) h += 12;
+    if (h >= 0 && h <= 23) time = String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0");
+  }
+  const availabilityQuestion = /disponib|horario|agenda|available|availability|schedule|qu[eé] d[ií]as|what days/.test(t);
+  if (!date && !time && !availabilityQuestion) return null;
+  return { date, time, availabilityQuestion };
+}
+
 // ---------------------------------------------------------------- main flow
 
 /**
@@ -599,6 +651,15 @@ export async function runInteractiveFlow(env, input) {
     if (page === 0 && choice && state !== "flow_slots" && !String(state).startsWith("resched:")) {
       const media = serviceMediaPayload(to, choice.service.id, serviceLabel);
       if (media) payloads.push(media);
+    }
+    // Two-beat response: short "one moment" text, typing indicator + pause, then the list.
+    if (page === 0) {
+      const beats = en
+        ? ["One moment, let me check the available schedule.", "Sure, let me look at the openings for you."]
+        : ["Dame un segundo, déjame revisar la agenda disponible.", "Claro, déjame ver los horarios que tenemos disponibles."];
+      const idx = Math.abs(Number(String(to).slice(-2)) || 0) % beats.length;
+      payloads.push(textMessage(to, beats[idx]));
+      payloads.push({ type: "typing_pause", messageId: input.messageId || null });
     }
     payloads.push(slotsListPayload(to, {
       lang,
@@ -687,29 +748,87 @@ export async function runInteractiveFlow(env, input) {
     await showDays([item]);
   };
 
-  // ---- negotiation on an unpaid booking
-  if (hesitated && conv.booking_id && !isPaid && items.length && conv.preferred_date && conv.preferred_time && name) {
+  // ---- negotiation ladder 15 -> 20 -> 25 -> 30 whenever the client hesitates or stalls
+  if (hesitated && !isPaid) {
     const current = normalizeDiscountTier(tier);
-    const next = current === 15 ? 25 : 30;
-    patch.discount_tier = next;
+    const next = nextDiscountTier(current);
     const first = firstName(name);
+    const prefix = first ? first + ", " : "";
     if (next === current) {
       payloads.push(buttonsMessage(to, {
         body: en
-          ? `${first ? first + ", your" : "Your"} best offer of 30% is already applied. You can complete your deposit with the button below.`
-          : `${first ? first + ", tu" : "Tu"} mejor oferta del 30% ya está aplicada. Puedes completar tu depósito con el botón de pago.`,
-        buttons: [
-          { id: "pay:resend", title: en ? "View payment" : "Ver pago" },
-          { id: "menu:categories", title: en ? "See services" : "Ver servicios" },
-        ],
+          ? prefix + "your best courtesy offer of 30% is already applied. I would love to welcome you."
+          : prefix + "tu mejor cortesía del 30% ya está aplicada. Será un gusto recibirte.",
+        buttons: conv.booking_id
+          ? [{ id: "pay:resend", title: en ? "View payment" : "Ver pago" }, { id: "menu:categories", title: en ? "See services" : "Ver servicios" }]
+          : [{ id: "menu:categories", title: en ? "See services" : "Ver servicios" }],
       }));
       return { payloads, patch };
     }
-    const intro = next === 25
-      ? (en ? `${first ? first + ", with" : "With"} pleasure. I can offer you our New Year offer of 25% off.` : `${first ? first + ", con" : "Con"} gusto. Puedo ofrecerte nuestra Oferta de Año Nuevo con 25% de descuento.`)
-      : (en ? `${first ? first + ", this" : "This"} is our best New Year offer: 30% off.` : `${first ? first + ", esta" : "Esta"} es nuestra mejor oferta de Año Nuevo: 30% de descuento.`);
-    await sendPayment(items, conv.preferred_date, conv.preferred_time, name, null, next);
+    patch.discount_tier = next;
+    const askFirst = current === 15
+      ? (en ? " Is this your first visit with us?" : " ¿Es tu primera vez con nosotras?")
+      : "";
+    const offerText = next === 20
+      ? (en ? "As a courtesy, I can offer you 20% off." : "Como cortesía de la casa, puedo ofrecerte un 20% de descuento.")
+      : next === 25
+        ? (en ? "For you, I can apply our New Year offer of 25% off." : "Para ti, puedo aplicar nuestra Oferta de Año Nuevo del 25%.")
+        : (en ? "This is our best New Year courtesy: 30% off." : "Esta es nuestra mejor cortesía de Año Nuevo: 30% de descuento.");
+    if (conv.booking_id && items.length && conv.preferred_date && conv.preferred_time && name) {
+      await sendPayment(items, conv.preferred_date, conv.preferred_time, name, null, next);
+      return { payloads, patch };
+    }
+    if (items.length) {
+      const resolved = (() => { try { return resolveCartWithDiscount(items, next); } catch { return []; } })();
+      const price = resolved[0]?.price;
+      const priceText = price != null ? (en ? " Your price is now " : " Tu precio ahora es ") + usdPrice(price) + "." : "";
+      payloads.push(textMessage(to, (prefix + offerText + priceText + askFirst).trim()));
+      if (conv.preferred_date && conv.preferred_time && name) {
+        await sendPayment(items, conv.preferred_date, conv.preferred_time, name, null, next);
+      } else {
+        await showDays(items);
+      }
+      return { payloads, patch };
+    }
+    showCategories((prefix + offerText + askFirst + (en ? " Choose a category to see the new prices." : " Elige una categoría para ver los nuevos precios.")).trim());
+    patch.state = "flow_category";
     return { payloads, patch };
+  }
+
+  // ---- explicit day/time request in free text (e.g. "mañana a las 10am", "domingo")
+  if (!id && items.length && !hesitated) {
+    const req = parseRequestedMoment(trimmed, now);
+    if (req && (req.date || req.time || req.availabilityQuestion)) {
+      if (req.date) {
+        const avail = await getAvailableSlots(db, req.date, duration, now);
+        const dayLabel = formatDayLabel(req.date, lang);
+        if (!avail.open) {
+          payloads.push(textMessage(to, en ? "We are closed on " + dayLabel + ". Here are the nearest available times." : "El " + dayLabel + " estamos cerradas. Estos son los horarios disponibles más cercanos."));
+          await showDays(items);
+          return { payloads, patch };
+        }
+        if (req.time && !avail.slots.includes(req.time)) {
+          payloads.push(textMessage(to, en
+            ? formatTimeLabel(req.time) + " on " + dayLabel + " is not available. Here are the nearest available times."
+            : "Las " + formatTimeLabel(req.time) + " del " + dayLabel + " no están disponibles. Estos son los horarios disponibles más cercanos."));
+          await showDays(items);
+          return { payloads, patch };
+        }
+        if (req.time && avail.slots.includes(req.time)) {
+          patch.preferred_date = req.date;
+          patch.preferred_time = req.time;
+          await askDetailsOrPay(req.date, req.time);
+          return { payloads, patch };
+        }
+        if (!avail.slots.length) {
+          payloads.push(textMessage(to, en ? "There are no openings on " + dayLabel + ". Here are the nearest available times." : "El " + dayLabel + " no quedan horarios disponibles. Estos son los más cercanos."));
+        }
+        await showDays(items);
+        return { payloads, patch };
+      }
+      await showDays(items);
+      return { payloads, patch };
+    }
   }
 
   // ---- interactive replies
@@ -903,6 +1022,7 @@ export async function runInteractiveFlow(env, input) {
       }
     }
     if ((state === "flow_day" || state === "flow_time" || state === "flow_slots") && items.length) { await showDays(items); return { payloads, patch }; }
+    if (state === "flow_category") return null; // let the AI interpret free text while browsing
     showCategories();
     return { payloads, patch };
   }

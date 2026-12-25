@@ -7,6 +7,8 @@ const titles = {
   declined: ["Horario no disponible", "Time unavailable"],
   cancelled: ["Cita cancelada", "Appointment cancelled"],
   rescheduled: ["Cita reagendada por WhatsApp", "Appointment rescheduled on WhatsApp"],
+  wa_lead: ["Nueva clienta por WhatsApp", "New WhatsApp client"],
+  wa_booking: ["Nueva reserva por WhatsApp, pendiente de depósito", "New WhatsApp booking, awaiting deposit"],
   pending: ["Cita pendiente de confirmación", "Appointment awaiting confirmation"],
   paid: ["Pago de reserva registrado", "Booking payment received"],
   balance: ["Saldo cobrado", "Balance paid"],
@@ -35,6 +37,8 @@ export function bookingMessage(job, env) {
     pending: tr("El horario está de nuevo en revisión.", "Your appointment time is under review again."),
     declined: tr("Este horario no está disponible. Podemos buscar otra hora por WhatsApp.", "This time is unavailable. We can find another time on WhatsApp."),
     rescheduled: "La clienta reagendó su cita por WhatsApp. El nuevo horario aparece abajo.",
+    wa_lead: "Una clienta nueva está conversando con el asistente de WhatsApp.",
+    wa_booking: "Se creó una reserva por WhatsApp y está esperando el pago del depósito.",
     cancelled: tr("Se ha cancelado esta cita. Cualquier reembolso se comunica por separado.", "This appointment has been cancelled. Any refund will be communicated separately."),
     paid: job.price_from ? tr("El pago se aplicó a tu reserva. El precio final se acuerda con María.", "The payment was applied to your booking. Please confirm the final price with María.")
       : tr("Merktop registró el pago de la reserva. La confirmación del horario se envía por separado.",
@@ -43,12 +47,18 @@ export function bookingMessage(job, env) {
     refunded: tr("Merktop registró el reembolso. Tu banco determinará cuándo aparece en la cuenta.", "Merktop recorded the refund. Your bank determines when it appears in your account."),
   }[job.kind] || tr("Merktop registró este pago en María Hesed.", "Merktop recorded this payment at María Hesed.");
   const rows = [];
+  if (studio && job.kind === "wa_lead") {
+    if (job.lead_name) rows.push(["Nombre", job.lead_name]);
+    if (job.lead_phone) rows.push(["WhatsApp", "+" + job.lead_phone]);
+    if (job.lead_service) rows.push(["Interés", job.lead_service]);
+    if (job.lead_message) rows.push(["Mensaje", job.lead_message]);
+  }
   if (studio) {
     if (job.customer_name) rows.push(["Cliente", job.customer_name]);
     if (customer) rows.push(["Correo", customer]);
     if (job.customer_phone) rows.push(["Teléfono", job.customer_phone]);
   }
-  if (job.booking_id) {
+  if (job.booking_id && job.requested_date) {
     const date = new Intl.DateTimeFormat(en ? "en-US" : "es-US", { dateStyle: "long", timeZone: "America/New_York" })
       .format(new Date(job.requested_date + "T12:00:00Z"));
     rows.push([job.kind === "confirmed" ? tr("Cita", "Appointment") : tr("Horario solicitado", "Requested time"),
@@ -108,6 +118,9 @@ export async function flushBookingMail(env, scope = null, send = fetch) {
     if (!claim.meta.changes) continue;
     let code = "network";
     try {
+      if (job.kind === "wa_lead") {
+        try { Object.assign(job, await db.prepare("SELECT phone AS lead_phone, name AS lead_name, service AS lead_service, message AS lead_message FROM maria_lead_notes WHERE event_key = ?").bind(job.event_key).first() || {}); } catch { /* lead notes unavailable */ }
+      }
       const mail = bookingMessage(job, env);
       if (!env.BOOKING_MAIL_KEY || !mail.from || !validEmail(mail.to[0])) {
         code = "configuration_or_address";

@@ -13,6 +13,7 @@ import {
   buildSignedWhatsAppPayment,
   compactCatalogSummary,
   isConsultOnlyItem,
+  nextDiscountTier,
   normalizeDiscountTier,
   offerForTier,
   resolveCartWithDiscount,
@@ -32,6 +33,7 @@ import {
   shortenCopy,
 } from "./whatsapp-interactive.js";
 import { handleAppointmentManagement } from "./whatsapp-reminders.js";
+import { scheduleMariaNotification } from "./maria-notify.js";
 
 const TYPING_TARGET_MIN_MS = 1200;
 const TYPING_TARGET_JITTER_MS = 600;
@@ -76,13 +78,15 @@ export async function verifyWhatsAppSignature(rawBytes, signatureHeader, appSecr
 
 export function detectHesitation(text) {
   const t = String(text || "").toLowerCase();
-  return /\b(caro|costoso|presupuesto|mucho dinero|lo pienso|lo voy a pensar|despu[eé]s|otra vez|no s[eé]|descuento|rebaja|oferta|m[aá]s barato|expensive|too much|budget|think about it|maybe later|discount|cheaper|pass|no gracias|no thanks)\b/i.test(t);
+  if (/\b(cancelar|cancela|reagendar|reagenda|reschedule|cancel)\b/i.test(t)) return false;
+  return /\b(caro|costoso|costosa|presupuesto|mucho dinero|lo pienso|lo voy a pensar|pensar|despu[eé]s|luego|otra vez|no s[eé]|descuento|rebaja|oferta|m[aá]s barato|no me interesa|no me convence|no me sirve|ahora no|est[aá] bien,? gracias|no puedo|no gracias|no,? gracias|expensive|too much|budget|think about it|i'?ll think|maybe later|not interested|no thanks|discount|cheaper|pass)\b/i.test(t)
+    || /^\s*(no|nel|nop)[\s.!]*$/i.test(t);
 }
 
 function detectEnglish(text) {
   const t = String(text || "").toLowerCase();
   return /\b(hello|hi|book|appointment|price|how much|available|schedule|massage|facial|waxing|expensive|discount|please|thank you)\b/i.test(t) &&
-    !/\b(hola|cita|precio|disponible|masaje|depilaci[oó]n|gracias|quiero|reservar)\b/i.test(t);
+    !/\b(hola|cita|precio|disponible|masaje|depilaci[oó]n|gracias|quiero|reservar|est[aá]|caro|el|la|los|las|un|una|poco|muy|qu[eé]|d[ií]as|tienen|ma[ñn]ana)\b/i.test(t) && !/[áéíóúñ¿¡]/i.test(t);
 }
 
 function parseAiJson(raw) {
@@ -197,7 +201,7 @@ function formatPaymentSummary(resolvedItems, totals, savingsCents, offer, paymen
   return lines.join("\n");
 }
 
-async function upsertBookingAndPayment(env, ctx, { conv, resolvedItems, date, time, name, email, tier, lang }) {
+async function upsertBookingAndPayment(env, ctx, { conv, resolvedItems, date, time, name, email, tier, lang, send = fetch }) {
   // WhatsApp bookings never carry an email before payment: the request notice trigger
   // only fires when customer_email is set, and the payer email arrives with deposit.paid.
   email = null;
@@ -294,6 +298,16 @@ async function upsertBookingAndPayment(env, ctx, { conv, resolvedItems, date, ti
     ).run();
     scheduleMail(ctx, env, bookingId);
     scheduleWhatsApp(ctx, env, bookingId);
+    scheduleMariaNotification(ctx, env, {
+      type: "booking",
+      bookingId,
+      phone: conv.phone,
+      name,
+      service: resolvedItems.map((i) => [i.name.es, i.optionName?.es].filter(Boolean).join(" ")).join(" + "),
+      discount: tier,
+      date,
+      time,
+    }, send);
   }
 
   return { bookingId, paymentUrl: payment.url.toString(), totals, savingsCents, offer, isUpdate };
@@ -313,6 +327,13 @@ function sanitizePayload(p, streetAddress, isPaid) {
   if (i.header?.text) i.header = { ...i.header, text: clean(i.header.text) };
   if (i.footer?.text) i.footer = { ...i.footer, text: clean(i.footer.text) };
   return { ...p, interactive: i };
+}
+
+async function typingBeatPause(deps) {
+  if (deps.skipTypingDelay || deps.now) return;
+  const ms = 1200 + Math.floor(Math.random() * 400);
+  const sleep = deps.sleep || ((t) => new Promise((resolve) => setTimeout(resolve, t)));
+  await sleep(ms);
 }
 
 async function humanTypingPause(startedAt, deps) {
@@ -365,12 +386,42 @@ export async function processInboundMessage(env, ctx, { phone, text, profileName
   deps = { ...deps, typingStartedAt };
   if (messageId) await sendTypingIndicator(env, messageId, send);
 
+  // New lead: notify María once per conversation when the client shares her name or picks a service.
+  try {
+    if (!conv?.maria_lead_notified_at) {
+      const pickedService = replyId && /^(svc|opt):/.test(replyId);
+      const sharedName = Boolean(profileName) || (conv?.state === "flow_name" && String(text || "").trim().length >= 2);
+      if (pickedService || sharedName) {
+        const claim = await db.prepare(
+          "UPDATE wa_conversations SET maria_lead_notified_at = unixepoch() WHERE phone = ? AND maria_lead_notified_at IS NULL",
+        ).bind(normalizedPhone).run();
+        if (claim.meta.changes) {
+          let service = null;
+          if (pickedService) {
+            const sid = replyId.split(":")[1];
+            service = catalog.find((c) => c.id === sid)?.name?.es || sid;
+          }
+          scheduleMariaNotification(ctx, env, {
+            type: "lead",
+            phone: normalizedPhone,
+            name: conv?.customer_name || profileName || (sharedName ? String(text).trim().slice(0, 80) : null),
+            service,
+            message: replyId ? null : text,
+          }, deps.notifySend || send);
+        }
+      }
+    }
+  } catch (err) {
+    console.error(JSON.stringify({ event: "maria_lead_notify_failed", message: String(err?.message || err).slice(0, 160) }));
+  }
+
   const managed = await handleAppointmentManagement(env, ctx, {
     conv: { ...conv, phone: normalizedPhone },
     text,
     replyId,
     lang: conv?.language === "en" || (!replyId && detectEnglish(text)) ? "en" : "es",
     now,
+    send,
   }).catch((err) => {
     console.error(JSON.stringify({ event: "wa_manage_error", message: String(err?.message || err).slice(0, 160) }));
     return null;
@@ -400,12 +451,13 @@ export async function processInboundMessage(env, ctx, { phone, text, profileName
     items: existingItems,
     tier: flowTier,
     hesitated: flowHesitated,
+    messageId,
     isPaid,
     createPayment: async ({ items: payItems, date, time, name, email, tier }) => {
       const resolved = resolveCartWithDiscount(payItems, tier);
       const result = await upsertBookingAndPayment(env, ctx, {
         conv: { ...conv, phone: normalizedPhone },
-        resolvedItems: resolved,
+        resolvedItems: resolved, send,
         date,
         time,
         name,
@@ -453,7 +505,14 @@ export async function processInboundMessage(env, ctx, { phone, text, profileName
     ).run();
     await humanTypingPause(typingStartedAt, deps);
     let lastResult = null;
-    for (const p of rendered) lastResult = await sendWhatsAppPayload(env, p, send);
+    for (const p of rendered) {
+      if (p.type === "typing_pause") {
+        await sendTypingIndicator(env, p.messageId || messageId, send);
+        await typingBeatPause(deps);
+        continue;
+      }
+      lastResult = await sendWhatsAppPayload(env, p, send);
+    }
     return {
       reply: historyText,
       tier: pick("discount_tier", flowTier),
@@ -498,10 +557,8 @@ export async function processInboundMessage(env, ctx, { phone, text, profileName
     nextTier = 30;
   } else if (aiOut?.action === "negotiate_25") {
     nextTier = Math.max(nextTier, 25);
-  } else if (hesitated && nextTier === 15) {
-    nextTier = 25;
-  } else if (hesitated && nextTier === 25) {
-    nextTier = 30;
+  } else if (hesitated) {
+    nextTier = nextDiscountTier(nextTier);
   }
   const tierIncreased = nextTier > normalizeDiscountTier(conv?.discount_tier || 15);
 
@@ -593,7 +650,7 @@ export async function processInboundMessage(env, ctx, { phone, text, profileName
     try {
       const result = await upsertBookingAndPayment(env, ctx, {
         conv: { ...conv, phone: normalizedPhone },
-        resolvedItems,
+        resolvedItems, send,
         date: nextDate,
         time: nextTime,
         name: nextName,

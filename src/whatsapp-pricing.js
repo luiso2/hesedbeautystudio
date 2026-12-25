@@ -3,12 +3,13 @@ import { cartTotals, MAX_ITEMS, itemKey } from "./booking-cart.js";
 import { findDepositLink, paymentDescription, paymentLinkKey, signCartPayment } from "./merktop.js";
 import { usdPrice } from "./promotion.js";
 
-export const ALLOWED_DISCOUNT_TIERS = [15, 25, 30];
+export const ALLOWED_DISCOUNT_TIERS = [15, 20, 25, 30];
 
 export function normalizeDiscountTier(tier) {
   const n = Number(tier);
   if (n >= 30) return 30;
   if (n >= 25) return 25;
+  if (n >= 20) return 20;
   return 15;
 }
 
@@ -20,6 +21,14 @@ export function offerForTier(tier) {
       discountPercent: 30,
       labelEs: "Oferta especial de Año Nuevo −30%",
       labelEn: "New Year Special Offer −30%",
+    };
+  }
+  if (discountPercent === 20) {
+    return {
+      promotion: "cortesia-20",
+      discountPercent: 20,
+      labelEs: "Cortesía de la casa −20%",
+      labelEn: "Courtesy offer −20%",
     };
   }
   if (discountPercent === 25) {
@@ -169,4 +178,11 @@ export function compactCatalogSummary(tier = 15) {
     }
   }
   return lines.join("\n");
+}
+
+export function nextDiscountTier(tier) {
+  const n = normalizeDiscountTier(tier);
+  if (n < 20) return 20;
+  if (n < 25) return 25;
+  return 30;
 }
