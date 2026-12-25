@@ -2,6 +2,7 @@ import { validEmail } from "./booking-email.js";
 import { bookingDetails } from "./booking-details.js";
 import { scheduleMail, flushBookingMail } from "./booking-mail.js";
 import { handleWhatsAppWebhook } from "./whatsapp-bot.js";
+import { sendDueReminders } from "./whatsapp-reminders.js";
 import { flushWhatsAppOutbox, scheduleWhatsApp } from "./whatsapp-outbox.js";
 import { dispatchFollowups } from "./loyalty-followups.js";
 import { loyaltyRoute, flushLoyalty } from "./loyalty.js";
@@ -250,6 +251,13 @@ async function merktopWebhook(request, env, ctx) {
   if (paid) {
     const expectedTotal = booking.payment_total_cents ?? (booking.price_cents == null || booking.price_from ? 4000 : booking.price_cents);
     if (amount !== booking.deposit_cents || data.amount_total !== expectedTotal) return mismatch();
+    // Capture the payer email collected by Merktop Payments checkout BEFORE the paid
+    // transition, so the confirmation email is queued only once payment is confirmed.
+    if (validEmail(data.customer_email)) {
+      await db.prepare(
+        "UPDATE booking_requests SET customer_email=? WHERE id=? AND COALESCE(TRIM(customer_email),'')='' AND payment_status IN ('awaiting_payment','not_started')",
+      ).bind(data.customer_email.trim(), data.ref).run();
+    }
     // The D1 trigger queues mail only on the first successful transition.
     await db.prepare(
       `UPDATE booking_requests SET payment_status='paid', merktop_deposit_id=?,
@@ -332,7 +340,7 @@ async function adminBookings(request, env, url, ctx) {
 }
 
 export default {
-  async scheduled(_event, env) { await Promise.all([flushBookingMail(env), flushWhatsAppOutbox(env), flushLoyalty(env), dispatchFollowups(env)]); },
+  async scheduled(_event, env) { await Promise.all([flushBookingMail(env), flushWhatsAppOutbox(env), flushLoyalty(env), dispatchFollowups(env), sendDueReminders(env)]); },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.hostname === "www.mariahesed.com" || (url.hostname === "mariahesed.com" && url.protocol === "http:")) {

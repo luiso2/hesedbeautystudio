@@ -6,6 +6,7 @@ const titles = {
   confirmed: ["Cita confirmada", "Appointment confirmed"],
   declined: ["Horario no disponible", "Time unavailable"],
   cancelled: ["Cita cancelada", "Appointment cancelled"],
+  rescheduled: ["Cita reagendada por WhatsApp", "Appointment rescheduled on WhatsApp"],
   pending: ["Cita pendiente de confirmación", "Appointment awaiting confirmation"],
   paid: ["Pago de reserva registrado", "Booking payment received"],
   balance: ["Saldo cobrado", "Balance paid"],
@@ -33,6 +34,7 @@ export function bookingMessage(job, env) {
     confirmed: tr("La cita queda confirmada para el siguiente horario.", "Your appointment is confirmed for the following time."),
     pending: tr("El horario está de nuevo en revisión.", "Your appointment time is under review again."),
     declined: tr("Este horario no está disponible. Podemos buscar otra hora por WhatsApp.", "This time is unavailable. We can find another time on WhatsApp."),
+    rescheduled: "La clienta reagendó su cita por WhatsApp. El nuevo horario aparece abajo.",
     cancelled: tr("Se ha cancelado esta cita. Cualquier reembolso se comunica por separado.", "This appointment has been cancelled. Any refund will be communicated separately."),
     paid: job.price_from ? tr("El pago se aplicó a tu reserva. El precio final se acuerda con María.", "The payment was applied to your booking. Please confirm the final price with María.")
       : tr("Merktop registró el pago de la reserva. La confirmación del horario se envía por separado.",
@@ -67,7 +69,7 @@ export function bookingMessage(job, env) {
   }
   if (reference) rows.push([tr("Referencia", "Reference"), reference]);
   const link = studio && job.booking_id ? "https://mariahesed.com/admin-reservas" : studio
-    ? "https://payments.merktop.com/" : "https://wa.me/17867095791";
+    ? "https://payments.merktop.com/" : "https://wa.me/13048505513";
   const action = studio ? (job.booking_id ? "Ver reservas" : "Ver Merktop Payments") : tr("Contactar a María", "Contact María");
   const subject = [title, "María Hesed", reference].filter(Boolean).join(" · ");
   const text = [subject, intro, ...rows.map(row => row.join(" — ")), action + " · " + link, "María Hesed · West Miami"].join("\n\n");

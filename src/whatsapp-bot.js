@@ -31,6 +31,7 @@ import {
   paymentPayload,
   shortenCopy,
 } from "./whatsapp-interactive.js";
+import { handleAppointmentManagement } from "./whatsapp-reminders.js";
 
 const TYPING_TARGET_MIN_MS = 1200;
 const TYPING_TARGET_JITTER_MS = 600;
@@ -134,7 +135,7 @@ REGLAS ESTRICTAS:
    - Si aún duda después del 25% o insiste en que se le sale del presupuesto, cierra con la "Oferta especial de Año Nuevo" del 30% máximo (action: "negotiate_30").
    - NUNCA ofrezcas más de 30% de descuento.
    - El depósito es US$40 por servicio (o el precio completo negociado si queda por debajo de US$40).
-5. Para los servicios marcados "Consultar con María" o "Consultar" (Fibroblast en párpado, Plasma Pen, Diseño de Cejas, Laminado de Cejas, Lash Lifting, Depilación espalda completa), explica que María los cotiza personalmente, ofrece conectarlo con ella (+1 786 709 5791) o agendar otro tratamiento con oferta (action: "handoff_maria").
+5. Para los servicios marcados "Consultar con María" o "Consultar" (Fibroblast en párpado, Plasma Pen, Diseño de Cejas, Laminado de Cejas, Lash Lifting, Depilación espalda completa), explica que María los cotiza personalmente, ofrece conectarlo con ella (+1 304 850 5513) o agendar otro tratamiento con oferta (action: "handoff_maria").
 6. Para generar el link de pago necesitas: servicio(s), fecha y hora disponible, nombre completo, correo electrónico y aceptación de las condiciones de reserva (reembolso dentro de las 24 horas siguientes al pago). Pide solo los datos que falten de forma amable y breve.
 7. Cuando tengas servicio(s), fecha, hora disponible, nombre, correo y aceptación de términos, usa action: "create_booking". El servidor calculará los precios exactos y anexará el link oficial de pago de Merktop Payments. No inventes URLs de pago.
 
@@ -197,6 +198,9 @@ function formatPaymentSummary(resolvedItems, totals, savingsCents, offer, paymen
 }
 
 async function upsertBookingAndPayment(env, ctx, { conv, resolvedItems, date, time, name, email, tier, lang }) {
+  // WhatsApp bookings never carry an email before payment: the request notice trigger
+  // only fires when customer_email is set, and the payer email arrives with deposit.paid.
+  email = null;
   const db = env.BOOKINGS_DB;
   const first = resolvedItems[0];
   const service = catalog.find((entry) => entry.id === first.serviceId);
@@ -361,6 +365,28 @@ export async function processInboundMessage(env, ctx, { phone, text, profileName
   deps = { ...deps, typingStartedAt };
   if (messageId) await sendTypingIndicator(env, messageId, send);
 
+  const managed = await handleAppointmentManagement(env, ctx, {
+    conv: { ...conv, phone: normalizedPhone },
+    text,
+    replyId,
+    lang: conv?.language === "en" || (!replyId && detectEnglish(text)) ? "en" : "es",
+    now,
+  }).catch((err) => {
+    console.error(JSON.stringify({ event: "wa_manage_error", message: String(err?.message || err).slice(0, 160) }));
+    return null;
+  });
+  if (managed) {
+    const rendered = managed.payloads.map((p) => sanitizePayload(p, streetAddress, isPaid));
+    if (managed.patch.state) {
+      await db.prepare("UPDATE wa_conversations SET state = ?, updated_at = unixepoch() WHERE phone = ?")
+        .bind(managed.patch.state, normalizedPhone).run();
+    }
+    await humanTypingPause(typingStartedAt, deps);
+    let lastResult = null;
+    for (const p of rendered) lastResult = await sendWhatsAppPayload(env, p, send);
+    return { reply: rendered.map(payloadText).join(" "), tier: conv?.discount_tier || 15, bookingId: conv?.booking_id || null, paymentUrl: conv?.payment_url || null, sendResult: lastResult, payloads: rendered };
+  }
+
   const flowLang = conv?.language === "en" || (!replyId && detectEnglish(text)) ? "en" : "es";
   const flowTier = normalizeDiscountTier(conv?.discount_tier || 15);
   const flowHesitated = detectHesitation(text) && !replyId;
@@ -522,8 +548,8 @@ export async function processInboundMessage(env, ctx, { phone, text, profileName
   const hasConsultOnly = resolvedItems.some(isConsultOnlyItem);
   if (hasConsultOnly) {
     const consultNote = tr(
-      "Para tratamientos marcados para cotizar, María te da el precio personalizado directamente. Puedes escribirle al +1 786 709 5791 o si prefieres podemos agendar otro tratamiento del catálogo con descuento ahora mismo.",
-      "For custom-quoted treatments, María provides pricing personally. You can message her at +1 786 709 5791, or we can book another catalog treatment with our current discount right now.",
+      "Para tratamientos marcados para cotizar, María te da el precio personalizado directamente. Puedes escribirle al +1 304 850 5513 o si prefieres podemos agendar otro tratamiento del catálogo con descuento ahora mismo.",
+      "For custom-quoted treatments, María provides pricing personally. You can message her at +1 304 850 5513, or we can book another catalog treatment with our current discount right now.",
     );
     if (!reply.includes("786")) reply += "\n\n" + consultNote;
   }
@@ -560,7 +586,6 @@ export async function processInboundMessage(env, ctx, { phone, text, profileName
     !hasConsultOnly &&
     slotValid &&
     Boolean(nextName) &&
-    Boolean(nextEmail) &&
     nextTerms &&
     (aiOut?.action === "create_booking" || (tierIncreased && conv?.booking_id && !isPaid));
 
@@ -592,8 +617,8 @@ export async function processInboundMessage(env, ctx, { phone, text, profileName
     } catch (err) {
       console.error(JSON.stringify({ event: "wa_payment_link_error", message: String(err?.message || err).slice(0, 160) }));
       reply += "\n\n" + tr(
-        "En este momento el link de pago presentó una interrupción temporal. Inténtalo de nuevo en unos minutos o escribe directo a María al +1 786 709 5791.",
-        "The payment link had a temporary hiccup. Please try again in a few minutes or message María directly at +1 786 709 5791.",
+        "En este momento el link de pago presentó una interrupción temporal. Inténtalo de nuevo en unos minutos o escribe directo a María al +1 304 850 5513.",
+        "The payment link had a temporary hiccup. Please try again in a few minutes or message María directly at +1 304 850 5513.",
       );
     }
   } else if (tierIncreased && resolvedItems.length > 0 && !hasConsultOnly) {

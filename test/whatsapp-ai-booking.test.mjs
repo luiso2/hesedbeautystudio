@@ -33,6 +33,7 @@ function createTestD1() {
     "0007_loyalty_followups.sql",
     "0008_booking_mail.sql",
     "0009_whatsapp_ai_booking.sql",
+    "0010_whatsapp_reminders.sql",
   ]) {
     sql.exec(readFileSync(new URL("../migrations/" + name, import.meta.url), "utf8"));
   }
@@ -470,6 +471,7 @@ function createFlowD1() {
     "0007_loyalty_followups.sql",
     "0008_booking_mail.sql",
     "0009_whatsapp_ai_booking.sql",
+    "0010_whatsapp_reminders.sql",
   ]) {
     sql.exec(readFileSync(new URL("../migrations/" + name, import.meta.url), "utf8"));
   }
@@ -608,25 +610,21 @@ test("tap flow: categories -> services with prices -> days -> hours -> email -> 
 
     await h.tap("svc:facial-deep-clean");
     p = h.last();
-    assert.equal(p.interactive.action.button, "Elegir día");
-    const days = rowsOf(p);
-    assert.ok(days.length >= 7 && days.length <= 10);
-    assert.ok(days.every((d) => /^day:\d{4}-\d{2}-\d{2}$/.test(d.id)));
-    assert.match(days[0].title, /^(Dom|Lun|Mar|Mié|Jue|Vie|Sáb) \d{1,2} [A-Z][a-z]{2}$/);
-    assert.equal(days.some((d) => d.id === "day:2026-12-27"), false, "Sunday closed");
+    assert.equal(p.interactive.action.button, "Elegir día y hora");
+    const media = h.replies().at(-2);
+    assert.equal(media.type, "image", "service preview image sent before the slot list");
+    const sections = p.interactive.action.sections;
+    assert.ok(sections.length >= 1 && sections.every((sec) => /^(Dom|Lun|Mar|Mié|Jue|Vie|Sáb) \d{1,2} [A-Z][a-z]{2}$/.test(sec.title)));
+    const slots = rowsOf(p);
+    const slotRows = slots.filter((r) => r.id.startsWith("slot:"));
+    assert.ok(slotRows.length >= 1 && slotRows.length <= 9);
+    assert.ok(slots.length <= 10);
+    assert.ok(slotRows.every((r) => /^slot:\d{4}-\d{2}-\d{2}:\d{2}:\d{2}$/.test(r.id)));
+    assert.ok(slotRows.every((r) => /^\d{1,2}:\d{2} (AM|PM)$/.test(r.title)));
+    assert.equal(slotRows.some((r) => r.id.startsWith("slot:2026-12-27")), false, "Sunday closed");
 
-    await h.tap(days[1].id);
-    p = h.last();
-    assert.equal(p.interactive.action.button, "Elegir hora");
-    const times = rowsOf(p);
-    assert.ok(times.length > 0 && times.length <= 10);
-    assert.match(times[0].title, /^\d{1,2}:\d{2} (AM|PM)$/);
-
-    await h.tap(times[0].id);
-    p = h.last();
-    assert.match(bodyOf(p), /correo/i, "asks only for the missing email; phone comes from WhatsApp");
-
-    await h.text("laura@example.com");
+    // One tap sets BOTH day and time, and the payment button follows without asking for email.
+    await h.tap(slotRows[1].id);
     p = h.last();
     assert.equal(p.type, "interactive");
     assert.equal(p.interactive.type, "cta_url");
@@ -642,7 +640,7 @@ test("tap flow: categories -> services with prices -> days -> hours -> email -> 
     assert.ok(conv.booking_id);
     const booking = await h.db.prepare("SELECT customer_phone, customer_email, terms_json FROM booking_requests WHERE id = ?").bind(conv.booking_id).first();
     assert.equal(booking.customer_phone, "17865550123");
-    assert.equal(booking.customer_email, "laura@example.com");
+    assert.equal(booking.customer_email, null, "no email stored before payment");
 
     // Every outbound payload respects Meta limits and never leaks the street address before payment
     for (const r of h.replies()) {
@@ -651,9 +649,11 @@ test("tap flow: categories -> services with prices -> days -> hours -> email -> 
       assert.equal(JSON.stringify(r).includes("57th"), false);
       assert.equal(SLANG.test(bodyOf(r)), false, "no slang: " + bodyOf(r));
     }
-    // Typing indicator precedes each reply
+    // Typing indicator precedes each inbound reply; media + list can share one inbound message.
     const order = h.calls.map((c) => (c.body.status === "read" ? "typing" : "reply"));
-    assert.deepEqual(order, ["typing", "reply", "typing", "reply", "typing", "reply", "typing", "reply", "typing", "reply", "typing", "reply"]);
+    assert.equal(order[0], "typing");
+    assert.equal(order.filter((x) => x === "typing").length, 4);
+    for (let k = 1; k < order.length; k++) if (order[k] === "typing") assert.equal(order[k - 1], "reply");
 
     // Hesitation on the unpaid booking -> 25% then 30%, each with a new signed cta_url button
     await h.text("Está un poco caro");
@@ -689,7 +689,7 @@ test("massage duration options, paginated waxing list and consult-only services 
   let p = h.last();
   assert.deepEqual(rowsOf(p).map((r) => r.id), ["opt:masaje-relajante-sueco:60-min", "opt:masaje-relajante-sueco:90-min"]);
   await h.tap("opt:masaje-relajante-sueco:90-min");
-  assert.equal(h.last().interactive.action.button, "Elegir día");
+  assert.equal(h.last().interactive.action.button, "Elegir día y hora");
   const conv = await h.db.prepare("SELECT items_json FROM wa_conversations WHERE phone = '17865550123'").first();
   assert.equal(conv.items_json, JSON.stringify([{ serviceId: "masaje-relajante-sueco", optionId: "90-min" }]));
 
@@ -703,7 +703,7 @@ test("massage duration options, paginated waxing list and consult-only services 
   await h.tap("svc:lash-lifting");
   p = h.last();
   assert.equal(p.interactive.type, "button");
-  assert.match(bodyOf(p), /786 709 5791/);
+  assert.match(bodyOf(p), /304 850 5513/);
   for (const r of h.replies()) assertInteractiveLimits(r);
 });
 
@@ -740,4 +740,222 @@ test("copy polish removes slang and exclamation marks and keeps replies short", 
   assert.equal(/anda|!/i.test(polishCopy("¡Hola! ¿Cómo anda? Todo súper bien!")), false);
   const long = "Primera frase corta. Segunda frase corta. " + "Tercera frase con mucho texto adicional ".repeat(12);
   assert.ok(shortenCopy(long, 220).length <= 220);
+});
+
+// ---------------------------------------------------------------- follow-up: combined slots, email only after payment, reminders, phone
+
+async function payDeposit(env, bookingId, { email = "payer@example.com", total = 10625, depositId = "dep_followup_1" } = {}) {
+  const linkId = paymentLinks["facial-deep-clean"];
+  const ts = Math.floor(Date.now() / 1000);
+  const ev = {
+    id: "evt_" + "c".repeat(32),
+    type: "deposit.paid",
+    created: ts,
+    data: { deposit_id: depositId, link_id: linkId, ref: bookingId, amount_paid: 4000, amount_total: total, currency: "usd", status: "deposit_paid", customer_email: email },
+  };
+  const body = JSON.stringify(ev);
+  const sig = await hmacHex(env.MERKTOP_WEBHOOK_SECRET, ts + "." + body);
+  return worker.fetch(new Request("https://mariahesed.com/api/merktop/webhook", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "merktop-event-id": ev.id, "merktop-signature": "t=" + ts + ",v1=" + sig },
+    body,
+  }), env, null);
+}
+
+async function bookFacialViaTaps(h) {
+  await h.text("Hola");
+  await h.tap("cat:faciales");
+  await h.tap("svc:facial-deep-clean");
+  const slot = rowsOf(h.last()).find((r) => r.id.startsWith("slot:"));
+  await h.tap(slot.id);
+  const conv = await h.db.prepare("SELECT booking_id FROM wa_conversations WHERE phone = '17865550123'").first();
+  return conv.booking_id;
+}
+
+test("combined day+time list paginates with 'Ver más horarios' and stays within 10 rows", async () => {
+  const { slotsListPayload, collectOpenSlots } = await import("../src/whatsapp-interactive.js");
+  const slots = [];
+  for (let d = 1; d <= 6; d++) for (const t of ["09:00", "10:00", "13:00", "16:00"]) slots.push({ date: "2027-01-0" + d, time: t });
+  const p = slotsListPayload("17865550123", { lang: "es", slots });
+  assert.equal(p.interactive.action.button, "Elegir día y hora");
+  const rows = rowsOf(p);
+  assert.equal(rows.length, 10);
+  assert.equal(rows.filter((r) => r.id.startsWith("slot:")).length, 9);
+  assert.equal(rows.at(-1).title, "Ver más horarios");
+  assert.ok(p.interactive.action.sections.length >= 2, "sections are days");
+  const p2 = slotsListPayload("17865550123", { lang: "es", slots, page: 1 });
+  assert.ok(rowsOf(p2).some((r) => r.id === rows.length && false) || rowsOf(p2)[0].id !== rows[0].id);
+  for (const payload of [p, p2]) assertInteractiveLimits(payload);
+  void collectOpenSlots;
+});
+
+test("no confirmation email before payment; deposit.paid stores the payer email and queues the confirmation", async () => {
+  const restore = mockMerktop();
+  try {
+    const h = harness();
+    h.env.MERKTOP_WEBHOOK_SECRET = "whsec-followup";
+    const bookingId = await bookFacialViaTaps(h);
+    assert.ok(bookingId);
+    assert.equal(h.last().interactive.type, "cta_url", "payment button right after choosing the slot");
+    const before = await h.db.prepare("SELECT customer_email, payment_status FROM booking_requests WHERE id = ?").bind(bookingId).first();
+    assert.equal(before.customer_email, null);
+    assert.equal(before.payment_status, "awaiting_payment");
+    const mailBefore = await h.db.prepare("SELECT COUNT(*) AS n FROM booking_mail m JOIN booking_notices n ON n.event_key = m.event_key WHERE n.booking_id = ?").bind(bookingId).first();
+    assert.equal(mailBefore.n, 0, "zero emails queued for an unpaid WhatsApp booking");
+
+    const res = await payDeposit(h.env, bookingId, { email: "payer@example.com" });
+    assert.equal(res.status, 200);
+    const after = await h.db.prepare("SELECT customer_email, payment_status FROM booking_requests WHERE id = ?").bind(bookingId).first();
+    assert.equal(after.payment_status, "paid");
+    assert.equal(after.customer_email, "payer@example.com");
+    const customerMail = await h.db.prepare("SELECT m.audience, n.kind FROM booking_mail m JOIN booking_notices n ON n.event_key = m.event_key WHERE n.booking_id = ? AND m.audience = 'customer'").bind(bookingId).all();
+    assert.equal(customerMail.results.length, 1);
+    assert.equal(customerMail.results[0].kind, "paid");
+  } finally {
+    restore();
+  }
+});
+
+async function seedPaidBooking(db, { id, date, time, phone = "17865550123" }) {
+  await db.prepare(
+    "INSERT INTO booking_requests (id, service_id, service_name, requested_date, requested_time, customer_name, customer_phone, customer_email, status, payment_status, items_json) VALUES (?, 'facial-deep-clean', 'Facial', ?, ?, 'Laura Gómez', ?, 'laura@example.com', 'confirmed', 'paid', ?)",
+  ).bind(id, date, time, phone, JSON.stringify([{ serviceId: "facial-deep-clean", name: { es: "Facial", en: "Facial" }, price: 106.25 }])).run();
+  await db.prepare(
+    "INSERT INTO wa_conversations (phone, customer_name, last_inbound_at) VALUES (?, 'Laura Gómez', ?) ON CONFLICT(phone) DO UPDATE SET last_inbound_at = excluded.last_inbound_at",
+  ).bind(phone, Math.floor(Date.parse(date + "T" + time + ":00-05:00") / 1000) - 3600).run();
+}
+
+test("reminder cron sends the 90 min reminder with Confirmar/Reagendar/Cancelar and the 30 min reminder without Reagendar", async () => {
+  const { sendDueReminders, miamiWallTimeToMs } = await import("../src/whatsapp-reminders.js");
+  const db = createFlowD1();
+  const id = "11111111-1111-4111-8111-111111111111";
+  await seedPaidBooking(db, { id, date: "2026-12-28", time: "10:00" });
+  const appt = miamiWallTimeToMs("2026-12-28", "10:00");
+  assert.equal(new Date(appt).toISOString(), "2026-12-28T15:00:00.000Z");
+  const sent = [];
+  const send = async (url, init) => { sent.push(JSON.parse(init.body)); return Response.json({ messages: [{ id: "o" + sent.length }] }); };
+  const env = { BOOKINGS_DB: db, WHATSAPP_ACCESS_TOKEN: "t", WHATSAPP_PHONE_NUMBER_ID: PHONE_ID };
+
+  await sendDueReminders(env, { now: new Date(appt - 120 * 60000), send });
+  assert.equal(sent.length, 0, "too early");
+
+  await sendDueReminders(env, { now: new Date(appt - 85 * 60000), send });
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].interactive.body.text, /1 hora y 30 minutos/);
+  assert.deepEqual(sent[0].interactive.action.buttons.map((b) => b.reply.title), ["Todo listo", "Reagendar", "Cancelar"]);
+
+  await sendDueReminders(env, { now: new Date(appt - 80 * 60000), send });
+  assert.equal(sent.length, 1, "90 min reminder is not repeated");
+
+  await sendDueReminders(env, { now: new Date(appt - 25 * 60000), send });
+  assert.equal(sent.length, 2);
+  assert.match(sent[1].interactive.body.text, /30 minutos/);
+  assert.deepEqual(sent[1].interactive.action.buttons.map((b) => b.reply.title), ["Voy en camino", "Cancelar"]);
+  for (const p of sent) assertInteractiveLimits(p);
+
+  await sendDueReminders(env, { now: new Date(appt - 20 * 60000), send });
+  assert.equal(sent.length, 2, "30 min reminder is not repeated");
+  const row = await db.prepare("SELECT reminder_90m_sent_at, reminder_30m_sent_at FROM booking_requests WHERE id = ?").bind(id).first();
+  assert.ok(row.reminder_90m_sent_at && row.reminder_30m_sent_at);
+});
+
+test("reminders outside the 24h window are skipped cleanly", async () => {
+  const { sendDueReminders, miamiWallTimeToMs } = await import("../src/whatsapp-reminders.js");
+  const db = createFlowD1();
+  const id = "22222222-2222-4222-8222-222222222222";
+  await seedPaidBooking(db, { id, date: "2026-12-28", time: "10:00" });
+  const appt = miamiWallTimeToMs("2026-12-28", "10:00");
+  await db.prepare("UPDATE wa_conversations SET last_inbound_at = ? WHERE phone = '17865550123'").bind(Math.floor(appt / 1000) - 3 * 86400).run();
+  let calls = 0;
+  const send = async () => { calls++; return Response.json({ messages: [{ id: "x" }] }); };
+  await sendDueReminders({ BOOKINGS_DB: db, WHATSAPP_ACCESS_TOKEN: "t", WHATSAPP_PHONE_NUMBER_ID: PHONE_ID }, { now: new Date(appt - 85 * 60000), send });
+  assert.equal(calls, 0);
+});
+
+test("reschedule allowed >= 60 min before, resets reminders and notifies María; < 60 min offers cancel only", async () => {
+  const restore = mockMerktop();
+  try {
+    const { miamiWallTimeToMs } = await import("../src/whatsapp-reminders.js");
+    const h = harness();
+    const id = "33333333-3333-4333-8333-333333333333";
+    await seedPaidBooking(h.db, { id, date: "2026-12-29", time: "10:00" });
+    await h.db.prepare("UPDATE booking_requests SET reminder_90m_sent_at = 1 WHERE id = ?").bind(id).run();
+    const appt = miamiWallTimeToMs("2026-12-29", "10:00");
+
+    // Text intent "reagendar" 2 days before
+    const realNow = Date.now;
+    try {
+      Date.now = () => appt - 48 * 3600000;
+      await h.text("Quiero reagendar mi cita");
+      let p = h.last();
+      assert.equal(p.interactive.action.button, "Elegir día y hora");
+      const slot = rowsOf(p).find((r) => r.id.startsWith("slot:") && r.id !== "slot:2026-12-29:10:00");
+      await h.tap(slot.id);
+      p = h.last();
+      assert.match(bodyOf(p), /Tu cita cambió/);
+      const [, date, hh, mm] = slot.id.split(":");
+      const row = await h.db.prepare("SELECT requested_date, requested_time, rescheduled_at, reminder_90m_sent_at FROM booking_requests WHERE id = ?").bind(id).first();
+      assert.equal(row.requested_date, date);
+      assert.equal(row.requested_time, hh + ":" + mm);
+      assert.ok(row.rescheduled_at);
+      assert.equal(row.reminder_90m_sent_at, null, "reminder flags reset for the new time");
+      const studio = await h.db.prepare("SELECT m.audience, n.kind FROM booking_mail m JOIN booking_notices n ON n.event_key = m.event_key WHERE n.booking_id = ? AND n.kind = 'rescheduled'").bind(id).all();
+      assert.deepEqual(studio.results.map((r) => r.audience), ["studio"], "María is notified by email");
+
+      // Reminder button Reagendar
+      await h.tap("rem:resched:" + id);
+      assert.equal(h.last().interactive.action.button, "Elegir día y hora");
+
+      // Less than 60 min before: cancel only
+      Date.now = () => appt - 48 * 3600000; // keep
+      const current = await h.db.prepare("SELECT requested_date, requested_time FROM booking_requests WHERE id = ?").bind(id).first();
+      // Harness clock is fixed at Sat Dec 26 07:00 Miami: move the appointment to 07:40 (40 min away).
+      await h.db.prepare("UPDATE booking_requests SET requested_date = ?, requested_time = ? WHERE id = ?").bind("2026-12-26", "07:40", id).run();
+      void current;
+      await h.tap("rem:resched:" + id);
+      p = h.last();
+      assert.equal(p.interactive.type, "button");
+      assert.deepEqual(p.interactive.action.buttons.map((b) => b.reply.title), ["Cancelar"]);
+      assert.match(bodyOf(p), /hasta 1 hora antes/);
+      await h.text("necesito reagendar");
+      p = h.last();
+      assert.deepEqual(p.interactive.action.buttons.map((b) => b.reply.title), ["Cancelar"]);
+
+      // Cancel from the 30 min reminder
+      await h.tap("rem:cancel:" + id);
+      p = h.last();
+      assert.deepEqual(p.interactive.action.buttons.map((b) => b.reply.title), ["Sí, cancelar", "Mantener cita"]);
+      await h.tap("rem:cancelok:" + id);
+      assert.match(bodyOf(h.last()), /quedó cancelada/);
+      const cancelled = await h.db.prepare("SELECT status, cancelled_at FROM booking_requests WHERE id = ?").bind(id).first();
+      assert.equal(cancelled.status, "cancelled");
+      assert.ok(cancelled.cancelled_at);
+      const studioCancel = await h.db.prepare("SELECT COUNT(*) AS n FROM booking_mail m JOIN booking_notices n ON n.event_key = m.event_key WHERE n.booking_id = ? AND n.kind = 'cancelled' AND m.audience = 'studio'").bind(id).first();
+      assert.equal(studioCancel.n, 1, "María notified of cancellation");
+    } finally {
+      Date.now = realNow;
+    }
+  } finally {
+    restore();
+  }
+});
+
+test("public website pages no longer show María's old number and use +1 (304) 850-5513", async () => {
+  const { readdirSync, statSync } = await import("node:fs");
+  const root = new URL("../", import.meta.url);
+  const files = [];
+  const walk = (dir) => {
+    for (const name of readdirSync(dir)) {
+      if (["node_modules", ".git", "dist", ".wrangler"].includes(name)) continue;
+      const full = dir + "/" + name;
+      if (statSync(full).isDirectory()) walk(full);
+      else if (/\.(html|mjs|js|css|json|xml|txt|md)$/.test(name) && !full.includes("/test/")) files.push(full);
+    }
+  };
+  walk(root.pathname.replace(/\/$/, ""));
+  const offenders = files.filter((f) => /17867095791|\(786\)\s*709-5791|786-709-5791|\+1-786-709-5791|\+1 786 709 5791/.test(readFileSync(f, "utf8")));
+  assert.deepEqual(offenders, []);
+  const home = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(home, /tel:\+13048505513/);
+  assert.match(home, /\+1 \(304\) 850-5513/);
 });

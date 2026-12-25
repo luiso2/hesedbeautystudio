@@ -15,6 +15,7 @@ import {
   priceWithDiscount,
   resolveCartWithDiscount,
 } from "./whatsapp-pricing.js";
+import { serviceMediaPayload } from "./whatsapp-media.js";
 import { normalizePhone, resolveSecret } from "./whatsapp-outbox.js";
 
 const GRAPH_VERSION = "v21.0";
@@ -467,6 +468,62 @@ export function timesListPayload(to, { lang, date, slots, page = 0 }) {
   });
 }
 
+export const SLOTS_PER_PAGE = 9;
+
+/**
+ * One compact list: sections are days, rows are open slots. One tap sets date AND time.
+ * Up to 9 slots per page plus "Ver más horarios" when later slots exist (max 10 rows).
+ */
+export function slotsListPayload(to, { lang, slots, page = 0, intro }) {
+  const en = lang === "en";
+  const pages = Math.max(1, Math.ceil(slots.length / SLOTS_PER_PAGE));
+  const p = Math.min(Math.max(0, page), pages - 1);
+  const slice = slots.slice(p * SLOTS_PER_PAGE, p * SLOTS_PER_PAGE + SLOTS_PER_PAGE);
+  const sections = [];
+  for (const slot of slice) {
+    const title = formatDayLabel(slot.date, lang);
+    let section = sections.find((x) => x.date === slot.date);
+    if (!section) {
+      section = { date: slot.date, title, rows: [] };
+      sections.push(section);
+    }
+    section.rows.push({
+      id: "slot:" + slot.date + ":" + slot.time,
+      title: formatTimeLabel(slot.time),
+      description: title + " · " + formatTimeLabel(slot.time),
+    });
+  }
+  if (pages > 1) {
+    const next = (p + 1) % pages;
+    const more = { id: "more:" + next, title: en ? "More times" : "Ver más horarios", description: en ? "Page " + (next + 1) + " of " + pages : "Página " + (next + 1) + " de " + pages };
+    if (sections.length) sections[sections.length - 1].rows.push(more);
+    else sections.push({ rows: [more] });
+  }
+  return listMessage(to, {
+    body: intro || (en ? "Choose your day and time in one tap." : "Elige tu día y hora en un solo toque."),
+    button: en ? "Choose day & time" : "Elegir día y hora",
+    sections: sections.map(({ title, rows }) => ({ title, rows })),
+  });
+}
+
+export async function collectOpenSlots(db, durationMinutes, now, { maxDays = 10, horizonDays = 21 } = {}) {
+  const out = [];
+  const start = miamiNowParts(now).date;
+  const base = new Date(start + "T12:00:00Z");
+  let daysFound = 0;
+  for (let offset = 0; offset < horizonDays && daysFound < maxDays; offset++) {
+    const d = new Date(base);
+    d.setUTCDate(base.getUTCDate() + offset);
+    const iso = d.toISOString().slice(0, 10);
+    const res = await getAvailableSlots(db, iso, durationMinutes, now);
+    if (res.open && res.slots.length) {
+      daysFound++;
+      for (const time of res.slots) out.push({ date: iso, time });
+    }
+  }
+  return out;
+}
+
 export function paymentPayload(to, { lang, name, serviceLabel, date, time, depositCents, totalCents, tier, url, estimated }) {
   const en = lang === "en";
   const first = firstName(name);
@@ -495,8 +552,8 @@ export function consultPayload(to, { lang, serviceLabel }) {
   const en = lang === "en";
   return buttonsMessage(to, {
     body: en
-      ? `${serviceLabel} is quoted personally by María at +1 786 709 5791. You may also choose another treatment.`
-      : `${serviceLabel} lo cotiza María personalmente al +1 786 709 5791. También puedes elegir otro tratamiento.`,
+      ? `${serviceLabel} is quoted personally by María at +1 304 850 5513. You may also choose another treatment.`
+      : `${serviceLabel} lo cotiza María personalmente al +1 304 850 5513. También puedes elegir otro tratamiento.`,
     buttons: [
       { id: "menu:categories", title: en ? "See services" : "Ver servicios" },
     ],
@@ -530,16 +587,28 @@ export async function runInteractiveFlow(env, input) {
 
   const showCategories = (intro) => payloads.push(categoryListPayload(to, { lang, name: patch.customer_name ?? name, tier: patch.discount_tier ?? tier, intro }));
 
-  const showDays = async (its) => {
+  const showDays = async (its, page = 0) => {
     const dur = cartDurationMinutes(its, 60);
-    const days = await getNextOpenDays(db, miamiNowParts(now).date, dur, 10, now);
+    const days = await collectOpenSlots(db, dur, now);
     const choice = its.length ? choiceFromItem(its[0]) : null;
     if (!days.length) {
       payloads.push(textMessage(to, en ? "We have no openings in the next days. María will contact you shortly." : "No hay días disponibles en los próximos días. María te contactará pronto."));
       return;
     }
-    payloads.push(daysListPayload(to, { lang, days, serviceLabel: choice ? choiceName(choice, lang) : "" }));
-    patch.state = "flow_day";
+    const serviceLabel = choice ? choiceName(choice, lang) : "";
+    if (page === 0 && choice && state !== "flow_slots" && !String(state).startsWith("resched:")) {
+      const media = serviceMediaPayload(to, choice.service.id, serviceLabel);
+      if (media) payloads.push(media);
+    }
+    payloads.push(slotsListPayload(to, {
+      lang,
+      slots: days,
+      page,
+      intro: en
+        ? "Choose your day and time" + (serviceLabel ? " for " + serviceLabel : "") + "."
+        : "Elige tu día y hora" + (serviceLabel ? " para " + serviceLabel : "") + ".",
+    }));
+    patch.state = String(state).startsWith("resched:") ? state : "flow_slots";
   };
 
   const showTimes = async (date, page = 0) => {
@@ -560,15 +629,9 @@ export async function runInteractiveFlow(env, input) {
       patch.state = "flow_name";
       return;
     }
-    if (!em) {
-      const first = firstName(nm);
-      payloads.push(textMessage(to, en
-        ? `Thank you, ${first}. What email should we send your confirmation to?`
-        : `Gracias, ${first}. ¿A qué correo te enviamos la confirmación?`));
-      patch.state = "flow_email";
-      return;
-    }
-    await sendPayment(its0(), date, time, nm, em, patch.discount_tier ?? tier);
+    // Merktop Payments checkout collects the payer email; it arrives with deposit.paid.
+    void em;
+    await sendPayment(its0(), date, time, nm, null, patch.discount_tier ?? tier);
   };
   const its0 = () => (patch.items_json ? JSON.parse(patch.items_json) : items);
 
@@ -597,8 +660,8 @@ export async function runInteractiveFlow(env, input) {
     } catch (err) {
       console.error(JSON.stringify({ event: "wa_payment_link_error", message: String(err?.message || err).slice(0, 160) }));
       payloads.push(textMessage(to, en
-        ? "The payment link is temporarily unavailable. Please try again in a few minutes or contact María at +1 786 709 5791."
-        : "El link de pago no está disponible por el momento. Intenta en unos minutos o escribe a María al +1 786 709 5791."));
+        ? "The payment link is temporarily unavailable. Please try again in a few minutes or contact María at +1 304 850 5513."
+        : "El link de pago no está disponible por el momento. Intenta en unos minutos o escribe a María al +1 304 850 5513."));
     }
   }
 
@@ -625,7 +688,7 @@ export async function runInteractiveFlow(env, input) {
   };
 
   // ---- negotiation on an unpaid booking
-  if (hesitated && conv.booking_id && !isPaid && items.length && conv.preferred_date && conv.preferred_time && name && email) {
+  if (hesitated && conv.booking_id && !isPaid && items.length && conv.preferred_date && conv.preferred_time && name) {
     const current = normalizeDiscountTier(tier);
     const next = current === 15 ? 25 : 30;
     patch.discount_tier = next;
@@ -645,7 +708,7 @@ export async function runInteractiveFlow(env, input) {
     const intro = next === 25
       ? (en ? `${first ? first + ", with" : "With"} pleasure. I can offer you our New Year offer of 25% off.` : `${first ? first + ", con" : "Con"} gusto. Puedo ofrecerte nuestra Oferta de Año Nuevo con 25% de descuento.`)
       : (en ? `${first ? first + ", this" : "This"} is our best New Year offer: 30% off.` : `${first ? first + ", esta" : "Esta"} es nuestra mejor oferta de Año Nuevo: 30% de descuento.`);
-    await sendPayment(items, conv.preferred_date, conv.preferred_time, name, email, next);
+    await sendPayment(items, conv.preferred_date, conv.preferred_time, name, null, next);
     return { payloads, patch };
   }
 
@@ -687,6 +750,29 @@ export async function runInteractiveFlow(env, input) {
       return { payloads, patch };
     }
   }
+  if (id.startsWith("more:")) {
+    const page = Number(id.slice(5)) || 0;
+    if (items.length) {
+      await showDays(items, page);
+      return { payloads, patch };
+    }
+  }
+  if (id.startsWith("slot:")) {
+    const parts = id.split(":");
+    const date = parts[1];
+    const time = (parts[2] || "") + ":" + (parts[3] || "");
+    if (items.length && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date || "") && /^[0-9]{2}:[0-9]{2}$/.test(time)) {
+      const avail = await getAvailableSlots(db, date, duration, now);
+      if (!(avail.open && avail.slots.includes(time))) {
+        await showDays(items);
+        return { payloads, patch };
+      }
+      patch.preferred_date = date;
+      patch.preferred_time = time;
+      await askDetailsOrPay(date, time);
+      return { payloads, patch };
+    }
+  }
   if (id.startsWith("day:")) {
     const date = id.slice(4);
     if (/^\d{4}-\d{2}-\d{2}$/.test(date) && items.length) {
@@ -721,8 +807,8 @@ export async function runInteractiveFlow(env, input) {
     return { payloads, patch };
   }
   if (id === "pay:resend" || id === "offer:accept") {
-    if (conv.booking_id && items.length && conv.preferred_date && conv.preferred_time && name && email && !isPaid) {
-      await sendPayment(items, conv.preferred_date, conv.preferred_time, name, email, tier);
+    if (conv.booking_id && items.length && conv.preferred_date && conv.preferred_time && name && !isPaid) {
+      await sendPayment(items, conv.preferred_date, conv.preferred_time, name, null, tier);
       return { payloads, patch };
     }
   }
@@ -746,16 +832,9 @@ export async function runInteractiveFlow(env, input) {
     return { payloads, patch };
   }
 
-  if (state === "flow_email" && !id) {
-    const em = extractEmail(trimmed);
-    if (em) {
-      patch.customer_email = em;
-      if (items.length && conv.preferred_date && conv.preferred_time && name) {
-        await sendPayment(items, conv.preferred_date, conv.preferred_time, name, em, tier);
-        return { payloads, patch };
-      }
-    }
-    payloads.push(textMessage(to, en ? "Please share a valid email, for example name@email.com." : "Por favor compárteme un correo válido, por ejemplo nombre@email.com."));
+  if (state === "flow_email" && !id && items.length && conv.preferred_date && conv.preferred_time && name) {
+    // Legacy state from the previous flow: email is collected by Merktop checkout.
+    await sendPayment(items, conv.preferred_date, conv.preferred_time, name, null, tier);
     return { payloads, patch };
   }
 
@@ -823,8 +902,7 @@ export async function runInteractiveFlow(env, input) {
         return { payloads, patch };
       }
     }
-    if (state === "flow_day" && items.length) { await showDays(items); return { payloads, patch }; }
-    if (state === "flow_time" && conv.preferred_date) { await showTimes(conv.preferred_date); return { payloads, patch }; }
+    if ((state === "flow_day" || state === "flow_time" || state === "flow_slots") && items.length) { await showDays(items); return { payloads, patch }; }
     showCategories();
     return { payloads, patch };
   }

@@ -6,7 +6,7 @@ Producción: https://mariahesed.com
 Dominio adicional: https://www.mariahesed.com
 URL técnica: https://hesedbeautystudio.odd-forest-9504.workers.dev
 Instagram: https://www.instagram.com/mariahesed.esthetics
-WhatsApp: +1 (786) 709-5791.
+WhatsApp: +1 (304) 850-5513.
 
 ## Stack y estructura
 

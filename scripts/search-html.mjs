@@ -27,7 +27,7 @@ export const business = {
   "@type": "BeautySalon", "@id": domain + "/#estudio",
   name: "María Hesed · Aesthetic Studio", legalName: "Hesed Beauty Studio, LLC",
   url: domain + "/", logo: domain + "/maria-hesed-mark.webp", image: domain + "/img/maria-hesed-portrait.jpg",
-  telephone: "+1-786-709-5791", areaServed: "West Miami, Florida",
+  telephone: "+1-304-850-5513", areaServed: "West Miami, Florida",
   address: { "@type": "PostalAddress", addressLocality: "West Miami", postalCode: "33144", addressRegion: "FL", addressCountry: "US" },
   priceRange: `USD ${Math.min(...prices)}–${Math.max(...prices)}`,
   sameAs: ["https://www.instagram.com/mariahesed.esthetics/"],
