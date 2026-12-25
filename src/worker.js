@@ -1,6 +1,8 @@
 import { validEmail } from "./booking-email.js";
 import { bookingDetails } from "./booking-details.js";
 import { scheduleMail, flushBookingMail } from "./booking-mail.js";
+import { handleWhatsAppWebhook } from "./whatsapp-bot.js";
+import { flushWhatsAppOutbox, scheduleWhatsApp } from "./whatsapp-outbox.js";
 import { dispatchFollowups } from "./loyalty-followups.js";
 import { loyaltyRoute, flushLoyalty } from "./loyalty.js";
 import { catalogOffer, usdPrice } from './promotion.js';
@@ -191,6 +193,7 @@ async function createBooking(request, env, ctx) {
     JSON.stringify(items), totals.depositCents, totals.paymentTotalCents, JSON.stringify(acceptedTerms),
   ).run();
   scheduleMail(ctx, env, id);
+  scheduleWhatsApp(ctx, env, id);
   payment.url.searchParams.set("ref", id);
   // This is a preference, not an occupied calendar slot.
   payment.url.searchParams.set("request", "1");
@@ -255,6 +258,11 @@ async function merktopWebhook(request, env, ctx) {
        AND (merktop_deposit_id IS NULL OR merktop_deposit_id=?)
        AND (payment_event_at IS NULL OR payment_event_at<=?)`,
     ).bind(data.deposit_id, event.created, data.ref, data.link_id, data.deposit_id, event.created).run();
+    try {
+      await db.prepare(
+        "UPDATE wa_conversations SET state = 'booked', updated_at = unixepoch() WHERE booking_id = ?",
+      ).bind(data.ref).run();
+    } catch { /* table absent in pre-0009 schemas */ }
   } else {
     // A later event may be delivered before the original deposit. Ask Merktop to retry.
     if (!booking.merktop_deposit_id) return json({ error: "waiting_for_deposit" }, 503);
@@ -271,6 +279,7 @@ async function merktopWebhook(request, env, ctx) {
     }
   }
   scheduleMail(ctx, env, data.ref);
+  scheduleWhatsApp(ctx, env, data.ref);
   return json({ ok: true });
 }
 
@@ -311,6 +320,7 @@ async function adminBookings(request, env, url, ctx) {
       ).bind(body.status, match[1]).run();
       if (!result.meta.changes) return json({ error: "not_found" }, 404);
       scheduleMail(ctx, env, match[1]);
+      scheduleWhatsApp(ctx, env, match[1]);
       return json({ id: match[1], status: body.status });
     } catch (error) {
       if (String(error).includes("UNIQUE constraint failed"))
@@ -322,7 +332,7 @@ async function adminBookings(request, env, url, ctx) {
 }
 
 export default {
-  async scheduled(_event, env) { await Promise.all([flushBookingMail(env), flushLoyalty(env), dispatchFollowups(env)]); },
+  async scheduled(_event, env) { await Promise.all([flushBookingMail(env), flushWhatsAppOutbox(env), flushLoyalty(env), dispatchFollowups(env)]); },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.hostname === "www.mariahesed.com" || (url.hostname === "mariahesed.com" && url.protocol === "http:")) {
@@ -357,6 +367,8 @@ export default {
         return await createBooking(request, env, ctx);
       if (url.pathname === "/api/merktop/webhook" && request.method === "POST")
         return await merktopWebhook(request, env, ctx);
+      if (url.pathname === "/api/whatsapp/webhook" && (request.method === "GET" || request.method === "POST"))
+        return await handleWhatsAppWebhook(request, env, ctx);
       if (url.pathname.startsWith("/api/admin/bookings"))
         return await adminBookings(request, env, url, ctx);
       return json({ error: "not_found" }, 404);

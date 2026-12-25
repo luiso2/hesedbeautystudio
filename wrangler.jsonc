@@ -5,8 +5,25 @@
   "compatibility_flags": ["nodejs_compat"],
   "vars": {
     "BOOKING_MAIL_FROM": "María Hesed <reservas@merktop.com>",
-    "BOOKING_STUDIO_EMAIL": "maria.rangel.asesor@gmail.com"
+    "BOOKING_STUDIO_EMAIL": "maria.rangel.asesor@gmail.com",
+    "WHATSAPP_PHONE_NUMBER_ID": "1533339776526149",
+    "WHATSAPP_WABA_ID": "1492086286461457"
   },
+  "ai": {
+    "binding": "AI"
+  },
+  "secrets_store_secrets": [
+    {
+      "binding": "WHATSAPP_ACCESS_TOKEN",
+      "store_id": "69edfb56243e41c4b306054ad69c079c",
+      "secret_name": "MW_WHATSAPP_ACCESS_TOKEN"
+    },
+    {
+      "binding": "WHATSAPP_APP_SECRET",
+      "store_id": "69edfb56243e41c4b306054ad69c079c",
+      "secret_name": "MW_WHATSAPP_APP_SECRET"
+    }
+  ],
   "triggers": { "crons": ["*/10 * * * *"] },
   "ratelimits": [
     { "name": "LOYALTY_ENROLL_LIMIT", "namespace_id": "1006", "simple": { "limit": 30, "period": 60 } },
