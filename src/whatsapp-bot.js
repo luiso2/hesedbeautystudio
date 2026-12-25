@@ -22,8 +22,18 @@ import {
   resolveSecret,
   sanitizeUnpaidReply,
   scheduleWhatsApp,
-  sendWhatsAppText,
 } from "./whatsapp-outbox.js";
+import {
+  buttonsMessage,
+  runInteractiveFlow,
+  sendTypingIndicator,
+  sendWhatsAppPayload,
+  paymentPayload,
+  shortenCopy,
+} from "./whatsapp-interactive.js";
+
+const TYPING_TARGET_MIN_MS = 1200;
+const TYPING_TARGET_JITTER_MS = 600;
 
 const DEFAULT_PHONE_NUMBER_ID = "1533339776526149";
 const PRIMARY_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
@@ -111,7 +121,9 @@ function buildSystemPrompt({ conv, nowMiami, openDays, catalogText }) {
     .join("\n") || "Sin horarios próximos cargados";
 
   return `Eres el concierge de ventas y reservas por WhatsApp de María Hesed Aesthetic Studio en West Miami, FL 33144.
-Habla con calidez, naturalidad y elegancia humana en el idioma del cliente (español por defecto, o inglés si escribe en inglés).
+Eres una concierge de un estudio estético de lujo: tono cálido, refinado y profesional, en el idioma del cliente (español por defecto, o inglés si escribe en inglés).
+MENSAJES CORTOS: máximo 1 a 3 frases breves (menos de 220 caracteres). Nada de listas largas ni muros de texto: el servidor envía botones y listas interactivas para elegir categoría, servicio, día y hora.
+PROHIBIDO el lenguaje informal o coloquial: nunca escribas "anda", "qué onda", "súper", "genial" ni uses signos de exclamación. Saluda por el nombre de la clienta cuando lo conozcas.
 REGLAS ESTRICTAS:
 1. NUNCA uses guiones largos (—), guiones medianos (–) ni viñetas con guion. Usa texto limpio y natural.
 2. NUNCA reveles la dirección exacta de la calle antes de que el depósito esté pagado. Antes del pago solo di "West Miami, FL 33144".
@@ -145,7 +157,7 @@ ${catalogText}
 
 RESPONDE SIEMPRE EN JSON VÁLIDO con esta forma exacta:
 {
-  "reply": "Tu mensaje cálido y conciso para WhatsApp",
+  "reply": "Mensaje breve, profesional y elegante (1 a 3 frases, sin jerga)",
   "language": "es" | "en",
   "action": "none" | "select_services" | "negotiate_25" | "negotiate_30" | "check_date" | "create_booking" | "handoff_maria",
   "items": [{ "serviceId": "id-del-catalogo", "optionId": "opcional", "massagePackage": false }],
@@ -283,7 +295,33 @@ async function upsertBookingAndPayment(env, ctx, { conv, resolvedItems, date, ti
   return { bookingId, paymentUrl: payment.url.toString(), totals, savingsCents, offer, isUpdate };
 }
 
-export async function processInboundMessage(env, ctx, { phone, text, profileName }, deps = {}) {
+function payloadText(p) {
+  if (p.type === "text") return p.text?.body || "";
+  const i = p.interactive || {};
+  return [i.body?.text, i.action?.parameters?.url].filter(Boolean).join(" ");
+}
+
+function sanitizePayload(p, streetAddress, isPaid) {
+  const clean = (v) => sanitizeUnpaidReply(v, streetAddress, isPaid);
+  if (p.type === "text") return { ...p, text: { ...p.text, body: clean(p.text.body) } };
+  const i = { ...p.interactive };
+  if (i.body?.text) i.body = { ...i.body, text: clean(i.body.text) };
+  if (i.header?.text) i.header = { ...i.header, text: clean(i.header.text) };
+  if (i.footer?.text) i.footer = { ...i.footer, text: clean(i.footer.text) };
+  return { ...p, interactive: i };
+}
+
+async function humanTypingPause(startedAt, deps) {
+  // Tests inject a fixed clock via deps.now; production never does.
+  if (deps.skipTypingDelay || deps.now) return;
+  const target = TYPING_TARGET_MIN_MS + Math.floor(Math.random() * TYPING_TARGET_JITTER_MS);
+  const remaining = target - (Date.now() - startedAt);
+  if (remaining <= 0) return;
+  const sleep = deps.sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  await sleep(remaining);
+}
+
+export async function processInboundMessage(env, ctx, { phone, text, profileName, messageId, replyId = null }, deps = {}) {
   const db = env.BOOKINGS_DB;
   const send = deps.send || fetch;
   const now = deps.now || new Date();
@@ -317,6 +355,88 @@ export async function processInboundMessage(env, ctx, { phone, text, profileName
   const openDays = await getNextOpenDays(db, conv?.preferred_date || nowMiami.date, durationMin, 4, now);
   const catalogText = compactCatalogSummary(conv?.discount_tier || 15);
   const history = safeParseArray(conv?.history_json).slice(-MAX_HISTORY);
+
+  // Native typing indicator ("escribiendo...") as soon as the inbound message is received.
+  const typingStartedAt = Date.now();
+  deps = { ...deps, typingStartedAt };
+  if (messageId) await sendTypingIndicator(env, messageId, send);
+
+  const flowLang = conv?.language === "en" || (!replyId && detectEnglish(text)) ? "en" : "es";
+  const flowTier = normalizeDiscountTier(conv?.discount_tier || 15);
+  const flowHesitated = detectHesitation(text) && !replyId;
+  const flow = await runInteractiveFlow(env, {
+    conv: { ...conv, phone: normalizedPhone },
+    text,
+    replyId,
+    lang: flowLang,
+    profileName,
+    now,
+    items: existingItems,
+    tier: flowTier,
+    hesitated: flowHesitated,
+    isPaid,
+    createPayment: async ({ items: payItems, date, time, name, email, tier }) => {
+      const resolved = resolveCartWithDiscount(payItems, tier);
+      const result = await upsertBookingAndPayment(env, ctx, {
+        conv: { ...conv, phone: normalizedPhone },
+        resolvedItems: resolved,
+        date,
+        time,
+        name,
+        email,
+        tier,
+        lang: flowLang,
+      });
+      return { bookingId: result.bookingId, paymentUrl: result.paymentUrl, totals: result.totals };
+    },
+  }).catch((err) => {
+    console.error(JSON.stringify({ event: "wa_flow_error", message: String(err?.message || err).slice(0, 160) }));
+    return null;
+  });
+
+  if (flow) {
+    const rendered = flow.payloads.map((p) => sanitizePayload(p, streetAddress, isPaid));
+    const historyText = rendered.map(payloadText).join(" ").slice(0, 900);
+    const nextHistoryFlow = [
+      ...history,
+      { role: "user", content: String(text || replyId || "").slice(0, 600) },
+      { role: "assistant", content: historyText },
+    ].slice(-MAX_HISTORY);
+    const pick = (key, fallback) => (Object.prototype.hasOwnProperty.call(flow.patch, key) ? flow.patch[key] : fallback);
+    await db.prepare(
+      `UPDATE wa_conversations
+       SET customer_name = ?, customer_email = ?, language = ?, state = ?,
+           discount_tier = ?, items_json = ?, preferred_date = ?, preferred_time = ?,
+           terms_accepted = ?, booking_id = ?, payment_url = ?, history_json = ?,
+           updated_at = unixepoch()
+       WHERE phone = ?`
+    ).bind(
+      pick("customer_name", conv?.customer_name || profileName || null),
+      pick("customer_email", conv?.customer_email || null),
+      flowLang,
+      pick("state", conv?.state || "browsing"),
+      pick("discount_tier", flowTier),
+      pick("items_json", conv?.items_json || "[]"),
+      pick("preferred_date", conv?.preferred_date || null),
+      pick("preferred_time", conv?.preferred_time || null),
+      pick("terms_accepted", conv?.terms_accepted ? 1 : 0),
+      pick("booking_id", conv?.booking_id || null),
+      pick("payment_url", conv?.payment_url || null),
+      JSON.stringify(nextHistoryFlow),
+      normalizedPhone,
+    ).run();
+    await humanTypingPause(typingStartedAt, deps);
+    let lastResult = null;
+    for (const p of rendered) lastResult = await sendWhatsAppPayload(env, p, send);
+    return {
+      reply: historyText,
+      tier: pick("discount_tier", flowTier),
+      bookingId: pick("booking_id", conv?.booking_id || null),
+      paymentUrl: pick("payment_url", conv?.payment_url || null),
+      sendResult: lastResult,
+      payloads: rendered,
+    };
+  }
 
   const systemPrompt = buildSystemPrompt({ conv, nowMiami, openDays, catalogText });
   const messages = [
@@ -520,8 +640,46 @@ export async function processInboundMessage(env, ctx, { phone, text, profileName
     normalizedPhone,
   ).run();
 
-  const sendResult = await sendWhatsAppText(env, normalizedPhone, safeReply, send);
-  return { reply: safeReply, tier: nextTier, bookingId: nextBookingId, paymentUrl: nextPaymentUrl, sendResult };
+  // Short, professional copy with reply buttons so the client can keep tapping.
+  let shortReply = shortenCopy(safeReply, 220);
+  if (!shortReply) shortReply = tr("Con gusto te ayudo con tu reserva.", "I will gladly help you with your booking.");
+  let payloads;
+  if (readyToBook && nextPaymentUrl && nextState === "awaiting_payment" && !isPaid) {
+    // Booking created or renegotiated: deliver the native payment button (cta_url).
+    const bookingRow = await db.prepare(
+      "SELECT deposit_cents, payment_total_cents FROM booking_requests WHERE id = ?",
+    ).bind(nextBookingId).first();
+    const serviceLabel = resolvedItems
+      .map((item) => [item.name[lang], item.optionName?.[lang]].filter(Boolean).join(" "))
+      .join(" + ");
+    payloads = [paymentPayload(normalizedPhone, {
+      lang,
+      name: nextName,
+      serviceLabel,
+      date: nextDate,
+      time: nextTime,
+      depositCents: bookingRow?.deposit_cents ?? 4000,
+      totalCents: bookingRow?.payment_total_cents ?? null,
+      tier: nextTier,
+      url: nextPaymentUrl,
+      estimated: false,
+    })];
+  } else {
+    payloads = [buttonsMessage(normalizedPhone, {
+      body: shortReply,
+      buttons: nextPaymentUrl && !isPaid && nextState === "awaiting_payment"
+        ? [
+            { id: "pay:resend", title: tr("Ver pago", "View payment") },
+            { id: "menu:categories", title: tr("Ver servicios", "See services") },
+          ]
+        : [{ id: "menu:categories", title: tr("Ver servicios", "See services") }],
+    })];
+  }
+  payloads = payloads.map((p) => sanitizePayload(p, streetAddress, isPaid));
+  await humanTypingPause(deps.typingStartedAt || Date.now(), deps);
+  let sendResult = null;
+  for (const p of payloads) sendResult = await sendWhatsAppPayload(env, p, send);
+  return { reply: shortReply, tier: nextTier, bookingId: nextBookingId, paymentUrl: nextPaymentUrl, sendResult };
 }
 
 function enLabel(lang, offer) {
@@ -585,15 +743,21 @@ export async function handleWhatsAppWebhook(request, env, ctx, deps = {}) {
       const contacts = value.contacts || [];
       for (const message of value.messages || []) {
         if (!message?.id || !message?.from) continue;
+        const replyId =
+          message.type === "interactive"
+            ? message.interactive?.button_reply?.id || message.interactive?.list_reply?.id || null
+            : message.type === "button"
+              ? message.button?.payload || null
+              : null;
         const text =
           message.type === "text"
             ? message.text?.body
             : message.type === "button"
               ? message.button?.text
               : message.type === "interactive"
-                ? message.interactive?.button_reply?.title || message.interactive?.list_reply?.title
+                ? message.interactive?.button_reply?.title || message.interactive?.list_reply?.title || replyId
                 : "";
-        if (!text || !text.trim()) continue;
+        if ((!text || !text.trim()) && !replyId) continue;
 
         const dedupe = await env.BOOKINGS_DB.prepare(
           "INSERT OR IGNORE INTO wa_messages(message_id, phone) VALUES (?, ?)",
@@ -606,7 +770,8 @@ export async function handleWhatsAppWebhook(request, env, ctx, deps = {}) {
         tasks.push(
           processInboundMessage(env, ctx, {
             phone: message.from,
-            text: text.trim(),
+            text: String(text || "").trim(),
+            replyId,
             profileName,
             messageId: message.id,
           }, deps),

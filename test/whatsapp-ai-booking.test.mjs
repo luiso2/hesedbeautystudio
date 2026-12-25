@@ -19,6 +19,7 @@ import {
   sanitizeUnpaidReply,
 } from "../src/whatsapp-outbox.js";
 import { handleWhatsAppWebhook } from "../src/whatsapp-bot.js";
+import catalog from "../src/booking-catalog.json" with { type: "json" };
 
 function createTestD1() {
   const sql = new DatabaseSync(":memory:");
@@ -204,9 +205,20 @@ test("end-to-end WhatsApp webhook: verification, phone filter, negotiation 15->2
   const linkId = paymentLinks["facial-deep-clean"];
 
   const sentWhatsApp = [];
+  const typingCalls = [];
   const mockSend = async (url, init) => {
     const body = JSON.parse(init.body);
-    sentWhatsApp.push({ url, to: body.to, text: body.text?.body || "" });
+    if (body.status === "read") {
+      typingCalls.push(body);
+      return Response.json({ success: true });
+    }
+    const interactiveUrl = body.interactive?.action?.parameters?.url || "";
+    sentWhatsApp.push({
+      url,
+      to: body.to,
+      body,
+      text: [body.text?.body || body.interactive?.body?.text || "", interactiveUrl].filter(Boolean).join(" "),
+    });
     return Response.json({ messages: [{ id: "wamid.out." + sentWhatsApp.length }] });
   };
 
@@ -425,4 +437,307 @@ test("end-to-end WhatsApp webhook: verification, phone filter, negotiation 15->2
   } finally {
     globalThis.fetch = prevFetch;
   }
+});
+import {
+  GROUPS,
+  LIMITS,
+  buttonsMessage,
+  categoryListPayload,
+  ctaUrlMessage,
+  daysListPayload,
+  listMessage,
+  optionsListPayload,
+  paymentPayload,
+  polishCopy,
+  servicesListPayload,
+  shortenCopy,
+  timesListPayload,
+} from "../src/whatsapp-interactive.js";
+
+const PHONE_ID = "1533339776526149";
+const APP_SECRET = "interactive-test-secret";
+const STREET = "950 SW 57th Ave, West Miami, FL 33144";
+
+function createFlowD1() {
+  const sql = new DatabaseSync(":memory:");
+  for (const name of [
+    "0001_booking_requests.sql",
+    "0002_merktop_deposits.sql",
+    "0003_multi_service_reviews.sql",
+    "0004_google_review_link.sql",
+    "0005_booking_terms.sql",
+    "0006_loyalty.sql",
+    "0007_loyalty_followups.sql",
+    "0008_booking_mail.sql",
+    "0009_whatsapp_ai_booking.sql",
+  ]) {
+    sql.exec(readFileSync(new URL("../migrations/" + name, import.meta.url), "utf8"));
+  }
+  const wrap = (stmt, params = []) => ({
+    bind: (...args) => wrap(stmt, args),
+    first: async () => stmt.get(...params) ?? null,
+    all: async () => ({ results: stmt.all(...params) }),
+    run: async () => ({ meta: { changes: Number(stmt.run(...params).changes ?? 0) } }),
+  });
+  return { raw: sql, prepare: (q) => wrap(sql.prepare(q)) };
+}
+
+async function flowHmacHex(secret, message) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message));
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function mockMerktop() {
+  const prev = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes("/pub/site-config")) {
+      const linkId = paymentLinks["facial-deep-clean"];
+      return Response.json({
+        business: { id: "aaeee082-a486-4bee-a1f2-c736d45e6a10", merchant_ready: true, bookings_paused: false },
+        catalog: { services: [{ link_id: linkId, description: "Facial Deep Clean + Cóctel de Vitaminas", deposit_amount: 4000, total_amount: 12500, currency: "usd", reservation_mode: false, pay_url: "https://payments.merktop.com/pay/d/" + linkId }] },
+      });
+    }
+    return Response.json({});
+  };
+  return () => { globalThis.fetch = prev; };
+}
+
+function harness({ profileName = "Laura Gómez", typingStatus = 200 } = {}) {
+  const db = createFlowD1();
+  const calls = [];
+  const send = async (url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push({ url, body, at: Date.now() });
+    if (body.status === "read") return Response.json({ success: typingStatus === 200 }, { status: typingStatus });
+    return Response.json({ messages: [{ id: "wamid.out." + calls.length }] });
+  };
+  const env = {
+    BOOKINGS_DB: db,
+    WHATSAPP_PHONE_NUMBER_ID: PHONE_ID,
+    WHATSAPP_APP_SECRET: { get: async () => APP_SECRET },
+    WHATSAPP_ACCESS_TOKEN: { get: async () => "token" },
+    STUDIO_STREET_ADDRESS: STREET,
+    MERKTOP_SITE_READ_KEY: "k",
+    MERKTOP_WEBHOOK_SECRET: "w",
+  };
+  let n = 0;
+  const post = async (message) => {
+    n++;
+    const body = JSON.stringify({ entry: [{ changes: [{ field: "messages", value: {
+      metadata: { phone_number_id: PHONE_ID },
+      contacts: [{ wa_id: "17865550123", ...(profileName ? { profile: { name: profileName } } : {}) }],
+      messages: [{ id: "wamid.in." + n, from: "17865550123", ...message }],
+    } }] }] });
+    const sig = "sha256=" + (await flowHmacHex(APP_SECRET, body));
+    return handleWhatsAppWebhook(
+      new Request("https://mariahesed.com/api/whatsapp/webhook", { method: "POST", headers: { "X-Hub-Signature-256": sig }, body }),
+      env, null, { send, now: new Date("2026-12-26T12:00:00Z") },
+    );
+  };
+  const text = (body) => post({ type: "text", text: { body } });
+  const tap = (id) => post({ type: "interactive", interactive: id.startsWith("btn:")
+    ? { type: "button_reply", button_reply: { id: id.slice(4), title: "x" } }
+    : { type: "list_reply", list_reply: { id, title: "x" } } });
+  const replies = () => calls.filter((c) => c.body.status !== "read").map((c) => c.body);
+  const last = () => replies().at(-1);
+  return { db, calls, env, text, tap, replies, last, send };
+}
+
+const rowsOf = (payload) => (payload.interactive?.action?.sections || []).flatMap((s) => s.rows);
+
+function assertInteractiveLimits(payload) {
+  if (payload.type !== "interactive") return;
+  const i = payload.interactive;
+  if (i.type === "list") {
+    assert.ok([...i.action.button].length <= LIMITS.listButton, "list button length");
+    const rows = rowsOf(payload);
+    assert.ok(rows.length >= 1 && rows.length <= LIMITS.rows, "row count " + rows.length);
+    for (const r of rows) {
+      assert.ok([...r.title].length <= LIMITS.rowTitle, "row title " + r.title);
+      if (r.description) assert.ok([...r.description].length <= LIMITS.rowDescription, "row description " + r.description);
+      for (const s of i.action.sections) if (s.title) assert.ok([...s.title].length <= LIMITS.sectionTitle);
+    }
+  }
+  if (i.type === "button") {
+    assert.ok(i.action.buttons.length <= LIMITS.replyButtons);
+    for (const b of i.action.buttons) assert.ok([...b.reply.title].length <= LIMITS.replyButtonTitle, b.reply.title);
+  }
+  if (i.type === "cta_url") {
+    assert.ok([...i.action.parameters.display_text].length <= LIMITS.ctaDisplayText, i.action.parameters.display_text);
+  }
+  if (i.header?.text) assert.ok([...i.header.text].length <= LIMITS.header);
+  if (i.footer?.text) assert.ok([...i.footer.text].length <= LIMITS.footer);
+}
+
+const SLANG = /\b(anda|qu[eé] onda|s[uú]per|wey|bro)\b|!/i;
+function bodyOf(p) { return p.type === "text" ? p.text.body : p.interactive?.body?.text || ""; }
+
+test("typing indicator (read + typing_indicator) is sent before every reply, and failures never block the reply", async () => {
+  const h = harness({ typingStatus: 400 });
+  await h.text("Hola");
+  assert.equal(h.calls.length, 2);
+  assert.deepEqual(h.calls[0].body, {
+    messaging_product: "whatsapp",
+    status: "read",
+    message_id: "wamid.in.1",
+    typing_indicator: { type: "text" },
+  });
+  assert.match(h.calls[0].url, /graph\.facebook\.com\/v21\.0\/1533339776526149\/messages$/);
+  assert.equal(h.calls[1].body.type, "interactive");
+  assert.equal(h.calls[1].body.interactive.type, "list");
+});
+
+test("tap flow: categories -> services with prices -> days -> hours -> email -> cta_url payment button", async () => {
+  const restore = mockMerktop();
+  try {
+    const h = harness();
+    await h.text("Hola");
+    let p = h.last();
+    assert.equal(p.interactive.type, "list");
+    assert.equal(p.interactive.action.button, "Ver categorías");
+    assert.match(bodyOf(p), /^Hola Laura, bienvenida a María Hesed\./);
+    assert.deepEqual(rowsOf(p).map((r) => r.id), ["cat:faciales", "cat:masajes", "cat:corporal", "cat:fibroblast", "cat:cejas", "cat:depilacion"]);
+
+    await h.tap("cat:faciales");
+    p = h.last();
+    assert.equal(p.interactive.action.button, "Elegir servicio");
+    const svc = rowsOf(p).find((r) => r.id === "svc:facial-deep-clean");
+    assert.ok(svc, "facial service row");
+    assert.match(svc.description, /US\$106\.25/);
+
+    await h.tap("svc:facial-deep-clean");
+    p = h.last();
+    assert.equal(p.interactive.action.button, "Elegir día");
+    const days = rowsOf(p);
+    assert.ok(days.length >= 7 && days.length <= 10);
+    assert.ok(days.every((d) => /^day:\d{4}-\d{2}-\d{2}$/.test(d.id)));
+    assert.match(days[0].title, /^(Dom|Lun|Mar|Mié|Jue|Vie|Sáb) \d{1,2} [A-Z][a-z]{2}$/);
+    assert.equal(days.some((d) => d.id === "day:2026-12-27"), false, "Sunday closed");
+
+    await h.tap(days[1].id);
+    p = h.last();
+    assert.equal(p.interactive.action.button, "Elegir hora");
+    const times = rowsOf(p);
+    assert.ok(times.length > 0 && times.length <= 10);
+    assert.match(times[0].title, /^\d{1,2}:\d{2} (AM|PM)$/);
+
+    await h.tap(times[0].id);
+    p = h.last();
+    assert.match(bodyOf(p), /correo/i, "asks only for the missing email; phone comes from WhatsApp");
+
+    await h.text("laura@example.com");
+    p = h.last();
+    assert.equal(p.type, "interactive");
+    assert.equal(p.interactive.type, "cta_url");
+    assert.equal(p.interactive.action.name, "cta_url");
+    assert.match(p.interactive.action.parameters.url, /^https:\/\/payments\.merktop\.com\/pay\/d\//);
+    assert.match(p.interactive.action.parameters.url, /sig=[0-9a-f]{64}/);
+    assert.match(p.interactive.action.parameters.url, /tot=10625/);
+    assert.match(bodyOf(p), /Depósito: US\$40/);
+    assert.ok(bodyOf(p).length <= 220, "short payment copy");
+
+    const conv = await h.db.prepare("SELECT * FROM wa_conversations WHERE phone = '17865550123'").first();
+    assert.equal(conv.state, "awaiting_payment");
+    assert.ok(conv.booking_id);
+    const booking = await h.db.prepare("SELECT customer_phone, customer_email, terms_json FROM booking_requests WHERE id = ?").bind(conv.booking_id).first();
+    assert.equal(booking.customer_phone, "17865550123");
+    assert.equal(booking.customer_email, "laura@example.com");
+
+    // Every outbound payload respects Meta limits and never leaks the street address before payment
+    for (const r of h.replies()) {
+      assertInteractiveLimits(r);
+      assert.equal(JSON.stringify(r).includes("950 SW"), false);
+      assert.equal(JSON.stringify(r).includes("57th"), false);
+      assert.equal(SLANG.test(bodyOf(r)), false, "no slang: " + bodyOf(r));
+    }
+    // Typing indicator precedes each reply
+    const order = h.calls.map((c) => (c.body.status === "read" ? "typing" : "reply"));
+    assert.deepEqual(order, ["typing", "reply", "typing", "reply", "typing", "reply", "typing", "reply", "typing", "reply", "typing", "reply"]);
+
+    // Hesitation on the unpaid booking -> 25% then 30%, each with a new signed cta_url button
+    await h.text("Está un poco caro");
+    p = h.last();
+    assert.equal(p.interactive.type, "cta_url");
+    assert.match(p.interactive.action.parameters.url, /tot=9375/);
+    await h.text("Se me sale del presupuesto");
+    p = h.last();
+    assert.equal(p.interactive.type, "cta_url");
+    assert.match(p.interactive.action.parameters.url, /tot=8750/);
+    const tier = await h.db.prepare("SELECT discount_tier FROM wa_conversations WHERE phone = '17865550123'").first();
+    assert.equal(tier.discount_tier, 30);
+  } finally {
+    restore();
+  }
+});
+
+test("client without a WhatsApp profile name is asked once for her name, then greeted by name", async () => {
+  const h = harness({ profileName: null });
+  await h.text("Hola");
+  assert.match(bodyOf(h.last()), /nombre/i);
+  await h.text("Camila Rojas");
+  const p = h.last();
+  assert.equal(p.interactive?.type, "list");
+  assert.match(bodyOf(p), /^Hola Camila, bienvenida a María Hesed\./);
+});
+
+test("massage duration options, paginated waxing list and consult-only services use buttons", async () => {
+  const h = harness();
+  await h.text("Hola");
+  await h.tap("cat:masajes");
+  await h.tap("svc:masaje-relajante-sueco");
+  let p = h.last();
+  assert.deepEqual(rowsOf(p).map((r) => r.id), ["opt:masaje-relajante-sueco:60-min", "opt:masaje-relajante-sueco:90-min"]);
+  await h.tap("opt:masaje-relajante-sueco:90-min");
+  assert.equal(h.last().interactive.action.button, "Elegir día");
+  const conv = await h.db.prepare("SELECT items_json FROM wa_conversations WHERE phone = '17865550123'").first();
+  assert.equal(conv.items_json, JSON.stringify([{ serviceId: "masaje-relajante-sueco", optionId: "90-min" }]));
+
+  await h.tap("cat:depilacion");
+  p = h.last();
+  assert.equal(rowsOf(p).length, 10);
+  assert.equal(rowsOf(p).at(-1).id, "page:depilacion:1");
+  await h.tap("page:depilacion:1");
+  assert.ok(rowsOf(h.last()).some((r) => r.id === "svc:depilacion-cera:area-15"));
+
+  await h.tap("svc:lash-lifting");
+  p = h.last();
+  assert.equal(p.interactive.type, "button");
+  assert.match(bodyOf(p), /786 709 5791/);
+  for (const r of h.replies()) assertInteractiveLimits(r);
+});
+
+test("every generated list, button and cta_url respects WhatsApp length limits", () => {
+  const payloads = [];
+  for (const lang of ["es", "en"]) {
+    for (const tier of [15, 25, 30]) {
+      payloads.push(categoryListPayload("17865550123", { lang, name: "Laura Gómez", tier }));
+      for (const g of GROUPS) {
+        for (const page of [0, 1, 2]) payloads.push(servicesListPayload("17865550123", { lang, groupId: g.id, tier, page }));
+      }
+    }
+    for (const s of catalog.filter((x) => x.options?.length)) payloads.push(optionsListPayload("17865550123", { lang, service: s, tier: 15 }));
+    const days = Array.from({ length: 10 }, (_, i) => ({ date: "2027-01-" + String(i + 10), slots: ["09:00"] }));
+    payloads.push(daysListPayload("17865550123", { lang, days, serviceLabel: "Facial Deep Clean + Cóctel de Vitaminas" }));
+    const many = Array.from({ length: 20 }, (_, i) => String(8 + Math.floor(i / 2)).padStart(2, "0") + (i % 2 ? ":30" : ":00"));
+    payloads.push(timesListPayload("17865550123", { lang, date: "2026-12-28", slots: many }));
+    payloads.push(timesListPayload("17865550123", { lang, date: "2026-12-28", slots: many, page: 1 }));
+    payloads.push(timesListPayload("17865550123", { lang, date: "2026-12-28", slots: many.slice(0, 10) }));
+    for (const depositCents of [4000, 850, 12345]) {
+      payloads.push(paymentPayload("17865550123", { lang, name: "Laura", serviceLabel: "Facial Deep Clean + Cóctel de Vitaminas", date: "2026-12-28", time: "10:00", depositCents, totalCents: 10625, tier: 15, url: "https://payments.merktop.com/x" }));
+    }
+  }
+  // Overlong inputs are truncated safely instead of being rejected by Meta
+  payloads.push(listMessage("1", { body: "x", button: "Un botón demasiado largo para Meta", sections: [{ title: "Sección con un título exageradamente largo", rows: [{ id: "a", title: "Título de fila extremadamente largo para WhatsApp", description: "d".repeat(200) }] }] }));
+  payloads.push(buttonsMessage("1", { body: "x", buttons: [1, 2, 3, 4].map((n) => ({ id: "b" + n, title: "Botón con título muy largo " + n })) }));
+  payloads.push(ctaUrlMessage("1", { body: "x", displayText: "Pagar el depósito de la reserva ahora", url: "https://example.com" }));
+  for (const p of payloads) assertInteractiveLimits(p);
+  const many = payloads.find((p) => p.interactive?.action?.button && rowsOf(p).length === 10 && rowsOf(p).some((r) => r.id.startsWith("tpage:")));
+  assert.ok(many, "more than 10 time slots paginate within 10 rows");
+});
+
+test("copy polish removes slang and exclamation marks and keeps replies short", () => {
+  assert.equal(/anda|!/i.test(polishCopy("¡Hola! ¿Cómo anda? Todo súper bien!")), false);
+  const long = "Primera frase corta. Segunda frase corta. " + "Tercera frase con mucho texto adicional ".repeat(12);
+  assert.ok(shortenCopy(long, 220).length <= 220);
 });
