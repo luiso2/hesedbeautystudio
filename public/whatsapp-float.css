@@ -119,18 +119,18 @@ body:has(dialog[open]) .wa-float { display: none; }
   .wa-float.is-inviting .wa-disc { animation: wa-buzz .74s ease-in-out; }
   .wa-float.is-inviting::before { animation: wa-ring 1.55s ease-out; }
   .wa-float.is-inviting::after { animation: wa-ring 1.55s .28s ease-out; }
-  .wa-float.is-inviting .wa-disc::after { animation: wa-glint 1s 1.2s ease-in-out; }
+  .wa-float.is-inviting .wa-disc::after { animation: wa-glint .85s .85s ease-in-out; }
   .wa-float.is-inviting .wa-bubble {
     transition: none;
-    animation: wa-reply 1.48s cubic-bezier(.25,.72,.32,1) both;
+    animation: wa-reply .92s cubic-bezier(.25,.72,.32,1) both;
   }
-  .is-inviting .wa-typing { animation: wa-dots 1.2s both; }
-  .is-inviting .wa-typing i { animation: wa-type .48s .17s ease-in-out 2; }
-  .is-inviting .wa-typing i:nth-child(2) { animation-delay: .26s; }
-  .is-inviting .wa-typing i:nth-child(3) { animation-delay: .35s; }
-  .is-inviting .wa-message { animation: wa-text .45s 1.14s steps(13) backwards; }
-  .is-inviting .wa-checks path { stroke-dasharray: 1; animation: wa-read .24s 1.58s ease-out backwards; }
-  .is-inviting .wa-checks path + path { animation-delay: 1.7s; }
+  .is-inviting .wa-typing { animation: wa-dots .73s both; }
+  .is-inviting .wa-typing i { animation: wa-type .29s .08s ease-in-out 2; }
+  .is-inviting .wa-typing i:nth-child(2) { animation-delay: .15s; }
+  .is-inviting .wa-typing i:nth-child(3) { animation-delay: .22s; }
+  .is-inviting .wa-message { animation: wa-text .32s .69s steps(13) backwards; }
+  .is-inviting .wa-checks path { stroke-dasharray: 1; animation: wa-read .2s 1.01s ease-out backwards; }
+  .is-inviting .wa-checks path + path { animation-delay: 1.12s; }
 }
 @keyframes wa-buzz {
   0%, 100% { transform: none; }

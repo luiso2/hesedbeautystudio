@@ -1,4 +1,5 @@
 import { withWhatsApp } from "./whatsapp-float.mjs";
+import { favoritesPaths, favoritesPreview } from "./favorites.mjs";
 import { load } from "cheerio";
 import { catalogOffer, servicePricing, usdPrice } from "../src/promotion.js";
 import { EN } from "../src/i18n.js";
@@ -87,6 +88,7 @@ function englishMarkup($) {
       const cat = categories.find(c => categoryPaths(c).es === path);
       if (cat) $(el).attr(attr, categoryPaths(cat).en);
       else if (path === woodPaths.es) $(el).attr(attr, woodPaths.en);
+      else if (path === favoritesPaths.es) $(el).attr(attr, favoritesPaths.en);
       else if (/^\/reservar($|\?)/.test(path)) $(el).attr(attr, path.replace("/reservar", booking.en));
       else if (path === "/" || path.startsWith("/#")) $(el).attr(attr, "/en/" + path.slice(1));
     }
@@ -110,6 +112,7 @@ export function renderStudioPage(html, lang, isBooking) {
     $("[data-terms]").each((_, el) => $(el).text(bookingTerms[lang][$(el).attr("data-terms")]));
     $("#booking-search").attr("placeholder", translations[lang].searchPlaceholder);
   } else {
+    $("template[data-favorites-preview]").replaceWith(favoritesPreview(lang));
     $(".holiday-offer__amount").text(catalogOffer.discountPercent);
     $('[data-i18n="srv.askPrice"]').after(quoteDiscount);
     $("[data-service-price]").each((_, el) => {

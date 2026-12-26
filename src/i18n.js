@@ -32,6 +32,7 @@ export const EN = {
   "offer.detail": "Prices already include the discount.",
   "offer.book": "Book now",
   "nav.gifts": "Gift Cards",
+  "nav.favorites": "Favorites",
   "abt.more": "Our approach to care",
   "nav.cta": "Book now",
 

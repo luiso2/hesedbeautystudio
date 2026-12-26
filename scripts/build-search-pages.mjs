@@ -5,6 +5,8 @@ import { categories } from "./search-content.mjs";
 import { woodTherapyPage } from "./wood-search-page.mjs";
 import { booking, categoryPaths, domain, home, woodPaths } from "./search-html.mjs";
 import { categoryPage } from "./category-search-page.mjs";
+import { favoritesPaths } from "./favorites.mjs";
+import { favoritesPage } from "./favorites-page.mjs";
 
 const root = new URL("../", import.meta.url);
 const output = new URL("public/", root);
@@ -31,6 +33,9 @@ for (const lang of ["es", "en"]) {
   await mkdir(new URL("./", woodFile), { recursive: true });
   await writeFile(woodFile, woodTherapyPage(lang));
   urls.push(woodPath);
+  const favoritesPath = favoritesPaths[lang];
+  await writeFile(new URL("." + favoritesPath + ".html", output), favoritesPage(lang));
+  urls.push(favoritesPath);
 }
 await writeFile(new URL("sitemap.xml", output),
   `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(path => `  <url><loc>${domain}${path}</loc></url>`).join("\n")}\n</urlset>\n`);
