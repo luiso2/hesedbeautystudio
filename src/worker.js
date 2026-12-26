@@ -3,6 +3,7 @@ import { bookingDetails } from "./booking-details.js";
 import { scheduleMail, flushBookingMail } from "./booking-mail.js";
 import { handleWhatsAppWebhook } from "./whatsapp-bot.js";
 import { sendDueReminders } from "./whatsapp-reminders.js";
+import { sendDueFollowups } from "./whatsapp-followups.js";
 import { scheduleMariaNotification } from "./maria-notify.js";
 import { flushWhatsAppOutbox, scheduleWhatsApp } from "./whatsapp-outbox.js";
 import { dispatchFollowups } from "./loyalty-followups.js";
@@ -365,7 +366,7 @@ async function adminBookings(request, env, url, ctx) {
 }
 
 export default {
-  async scheduled(_event, env) { await Promise.all([flushBookingMail(env), flushWhatsAppOutbox(env), flushLoyalty(env), dispatchFollowups(env), sendDueReminders(env)]); },
+  async scheduled(_event, env) { await Promise.all([flushBookingMail(env), flushWhatsAppOutbox(env), flushLoyalty(env), dispatchFollowups(env), sendDueReminders(env), sendDueFollowups(env)]); },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.hostname === "www.mariahesed.com" || (url.hostname === "mariahesed.com" && url.protocol === "http:")) {

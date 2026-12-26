@@ -1,0 +1,112 @@
+[
+  {
+    "name": "hesed_post_service_followup",
+    "language": "es",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Gracias por tu visita a María Hesed para tu {{1}}. ¿Cómo fue tu experiencia? Tu opinión nos ayuda a cuidar cada detalle. Puedes dejar tu reseña con el botón o respondernos por aquí.",
+        "example": {
+          "body_text": [
+            [
+              "limpieza facial profunda"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Dejar mi reseña",
+            "url": "https://mariahesed.com/resena"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "hesed_post_service_followup",
+    "language": "en_US",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Thank you for visiting María Hesed for your {{1}}. How was your experience? Your feedback helps us care for every detail. You can leave a review with the button or simply reply here.",
+        "example": {
+          "body_text": [
+            [
+              "deep facial cleansing"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Leave a review",
+            "url": "https://mariahesed.com/resena"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "hesed_rebooking_30d",
+    "language": "es",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Hace aproximadamente un mes disfrutaste tu {{1}} en María Hesed. Si deseas mantener tus resultados, con gusto te ayudamos a reservar tu próxima sesión.",
+        "example": {
+          "body_text": [
+            [
+              "maderoterapia corporal"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Reservar próxima"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "hesed_rebooking_30d",
+    "language": "en_US",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "It has been about a month since your {{1}} at María Hesed. If you would like to maintain your results, we will gladly help you book your next session.",
+        "example": {
+          "body_text": [
+            [
+              "body wood therapy"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Book next session"
+          }
+        ]
+      }
+    ]
+  }
+]
