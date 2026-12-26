@@ -1,12 +1,9 @@
 import { categories } from "./favorites-catalog.mjs";
 
 export const favoritesPaths = { es: "/favoritos", en: "/en/favorites" };
-const featured = ["biodance", "clarins", "tirtir-ampoule", "booster"];
-const items = categories.flatMap(category => category.products.map(item => ({ ...item, group: category.id })));
-export const favorites = [
-  ...featured.map(id => items.find(item => item.id === id)),
-  ...items.filter(item => !featured.includes(item.id)),
-];
+export const favorites = categories.flatMap(category => category.products);
+const featured = ["biodance", "tirtir-ampoule", "clarins", "booster"]
+  .map(id => favorites.find(item => item.id === id));
 
 export const disclosure = {
   es: "Como afiliada de Amazon, gano con las compras que califican. Las promociones del estudio no aplican en Amazon.",
@@ -17,36 +14,43 @@ const arrow = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" strok
 const escape = value => value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
 
 function amazonURL(item) {
-  // Two entries in María's list identify an Amazon search instead of a specific listing.
-  const url = new URL(item.asin ? "/dp/" + item.asin : "/s", "https://www.amazon.com");
-  if (item.search) url.searchParams.set("k", item.search);
-  url.searchParams.set("tag", "mariahesed-20");
-  return escape(url.href);
+  if (!/^[A-Z0-9]{10}$/.test(item.asin)) throw new Error("Missing Amazon product ID for " + item.id);
+  return `https://www.amazon.com/dp/${item.asin}?tag=mariahesed-20`;
 }
 
-export function favoriteCards(lang, preview = false) {
+function favoriteCards(lang, products, preview = false) {
   const en = lang === "en";
   const buy = en ? "Buy on Amazon" : "Comprar en Amazon";
-  return (preview ? favorites.slice(0, featured.length) : favorites).map((item, index) => {
+  return products.map(item => {
     const brand = escape(item.brand[lang] ?? item.brand);
     const name = escape(item.name[lang] ?? item.name);
     const alt = brand + " · " + name;
-    const search = item.search ? (en ? "Opens an Amazon search" : "Abre una búsqueda en Amazon") : "";
-    return `<article class="pick" id="pick-${item.id}" data-group="${item.group}">
+    return `<article class="pick" id="pick-${item.id}">
       <div class="pick-photo${item.cover ? " is-cover" : ""}">
-        <img src="/img/favoritos/${item.id}.jpg" alt="${alt}" width="640" height="640" loading="${!preview && index < 4 ? "eager" : "lazy"}" decoding="async">
+        <img src="/img/favoritos/${item.image ?? item.id}.jpg" alt="${alt}" width="640" height="640" loading="${!preview && favorites.indexOf(item) < 4 ? "eager" : "lazy"}" decoding="async">
         ${preview ? "" : `<button type="button" class="pick-save" hidden aria-pressed="false" aria-label="${en ? "Save" : "Guardar"} ${alt}">${heart}</button>`}
       </div>
       <div class="pick-copy">
         <p class="pick-brand">${brand}</p>
-        <${preview ? "h3" : "h2"} class="pick-name">${name}</${preview ? "h3" : "h2"}>
+        <h3 class="pick-name">${name}</h3>
         <p class="pick-detail">${escape(item.detail[lang])}</p>
-        ${search ? `<small class="pick-note">${search}</small>` : ""}
       </div>
       <a class="pick-buy" href="${amazonURL(item)}" target="_blank" rel="sponsored noopener nofollow"
-         aria-label="${buy} · ${alt}${search ? " · " + search : ""}">${buy} ${arrow}</a>
+         aria-label="${buy} · ${alt}">${buy} ${arrow}</a>
     </article>`;
   }).join("\n");
+}
+
+export function favoritesCatalog(lang) {
+  return categories.map((category, index) => `
+    <section class="picks-section" data-group="${category.id}" aria-labelledby="heading-${category.id}">
+      <div class="picks-heading">
+        <span class="picks-number" aria-hidden="true">${String(index + 1).padStart(2, "0")}</span>
+        <h2 id="heading-${category.id}">${category[lang]}</h2>
+        <span class="picks-amount">${category.products.length}</span>
+      </div>
+      <div class="picks-grid">${favoriteCards(lang, category.products)}</div>
+    </section>`).join("\n");
 }
 
 export function favoritesPreview(lang) {
@@ -58,7 +62,7 @@ export function favoritesPreview(lang) {
         <h2 class="title-xl" id="favorites-title">${en ? "María’s <em>favorites.</em>" : "Los favoritos <em>de María.</em>"}</h2>
         <p class="picks-disclosure">${disclosure[lang]}</p>
       </div>
-      <div class="picks-grid">${favoriteCards(lang, true)}</div>
+      <div class="picks-grid">${favoriteCards(lang, featured, true)}</div>
       <a class="text-link picks-more" href="${favoritesPaths[lang]}">${en ? `See all ${favorites.length} products` : `Ver los ${favorites.length} productos`} <span aria-hidden="true">→</span></a>
     </div>
   </section>`;

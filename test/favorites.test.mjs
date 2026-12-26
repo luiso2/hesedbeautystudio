@@ -16,11 +16,26 @@ for (const lang of ["es", "en"]) {
     assert.equal($("link[rel=canonical]").attr("href"), domain + favoritesPaths[lang]);
     assert.equal($(".wa-float").length, 1);
     assert.match($(".picks-disclosure").text(), /afiliada de Amazon|Amazon Associate/);
-    assert.doesNotMatch(html, /muse\.ai|metaaiusercontent|data-service-price|data-booking-id/);
+    assert.doesNotMatch(html, /muse\.ai|metaaiusercontent|data-service-price|data-booking-id|delphyr|ginger vitamin/i);
     const cards = $(".pick");
-    assert.equal(cards.length, 42);
-    assert.deepEqual($("[data-filter]").slice(1).toArray().map(el =>
-      cards.filter('[data-group="' + $(el).attr("data-filter") + '"]').length), [18, 6, 4, 7, 7]);
+    assert.equal(cards.length, 41);
+    const headings = lang === "es"
+      ? ["Belleza facial", "Belleza corporal", "Cuidado capilar", "Máquinas y tecnología", "Vitaminas y suplementos", "Bienestar y cocina saludable"]
+      : ["Facial care", "Body care", "Hair care", "Beauty devices", "Vitamins & supplements", "Wellness & healthy cooking"];
+    const sections = $(".picks-section");
+    assert.deepEqual(sections.find("h2").map((_, el) => $(el).text()).get(), headings);
+    assert.deepEqual(sections.map((_, el) => $(el).find("article.pick").length).get(), [16, 6, 1, 4, 7, 7]);
+    sections.each((i, el) => {
+      const group = $(el).attr("data-group");
+      assert.equal($('[data-filter="' + group + '"]').text(), headings[i]);
+      assert.equal($('select option[value="' + group + '"]').text(), headings[i]);
+      assert.equal($(el).attr("aria-labelledby"), $(el).find("h2").attr("id"));
+      assert.equal(Number($(el).find(".picks-amount").text()), $(el).find("h3.pick-name").length);
+    });
+    assert.equal($("[data-group=capilar] #pick-vt-pdrn").length, 1);
+    assert.equal($("[data-group=suplementos] #pick-carlyle-neem a").attr("href"), "https://www.amazon.com/dp/B0G4SLYPXM?tag=mariahesed-20");
+    assert.match($("#pick-carlyle-neem .pick-detail").text(), /950 mg · 120/);
+    assert.equal($("#pick-carlyle-neem img").attr("src"), "/img/favoritos/carlyle-neem-120.jpg");
     const links = new Set();
     const photos = new Set();
     cards.each((_, card) => {
@@ -39,11 +54,7 @@ for (const lang of ["es", "en"]) {
       const url = new URL(link.attr("href"));
       assert.equal(url.origin, "https://www.amazon.com");
       assert.deepEqual(url.searchParams.getAll("tag"), ["mariahesed-20"]);
-      if (url.pathname === "/s") {
-        assert.ok(["pick-delphyr", "pick-carlyle-neem"].includes(card.attribs.id));
-        assert.ok(url.searchParams.get("k"));
-        assert.ok($(card).find(".pick-note").text());
-      } else assert.match(url.pathname, /^\/dp\/[A-Z0-9]{10}$/);
+      assert.match(url.pathname, /^\/dp\/[A-Z0-9]{10}$/);
       links.add(url.href);
     });
     assert.equal(links.size, cards.length);
@@ -55,6 +66,7 @@ for (const lang of ["es", "en"]) {
     }
     const preview = home(".favorites-preview .pick-buy");
     assert.equal(preview.length, 4);
+    assert.match(home(".picks-more").text(), /41/);
     preview.each((_, link) => assert.ok(links.has(home(link).attr("href"))));
   });
 }

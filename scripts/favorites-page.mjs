@@ -1,5 +1,5 @@
 import { categories } from "./favorites-catalog.mjs";
-import { disclosure, favoriteCards, favorites, favoritesPaths, heart } from "./favorites.mjs";
+import { disclosure, favoritesCatalog, favorites, favoritesPaths, heart } from "./favorites.mjs";
 import { alternateTags, booking, domain, home } from "./search-html.mjs";
 import { withWhatsApp } from "./whatsapp-float.mjs";
 
@@ -61,6 +61,13 @@ export function favoritesPage(lang) {
           <div class="pick-groups" role="group" aria-label="${en ? "Categories" : "Categorías"}">
             ${filters.map(c=>`<button type="button" data-filter="${c.id}" aria-pressed="${c.id === "all"}">${c[lang]}</button>`).join("")}
           </div>
+          <label class="pick-selector">
+            <svg width="19" height="19" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.4" aria-hidden="true"><rect x="2" y="2" width="6" height="6" rx="1"/><rect x="12" y="2" width="6" height="6" rx="1"/><rect x="2" y="12" width="6" height="6" rx="1"/><rect x="12" y="12" width="6" height="6" rx="1"/></svg>
+            <select aria-label="${en ? "Product category" : "Categoría de productos"}">
+              <option value="all">${en ? "All categories" : "Todas las categorías"}</option>
+              ${categories.map(c=>`<option value="${c.id}">${c[lang]}</option>`).join("")}
+            </select>
+          </label>
           <label class="picks-search">
             <svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m13 13 5 5"/></svg>
             <input type="search" placeholder="${search}" aria-label="${search}" autocomplete="off">
@@ -73,7 +80,7 @@ export function favoritesPage(lang) {
           <p role="status" class="picks-count">${favorites.length} ${en ? "products" : "productos"}</p>
           <p class="picks-disclosure">${disclosure[lang]}</p>
         </div>
-        <div class="picks-grid">${favoriteCards(lang)}</div>
+        ${favoritesCatalog(lang)}
         <div class="picks-empty" hidden>
           <h2></h2>
           <button type="button">${en ? "Show all products" : "Ver todos los productos"}</button>
