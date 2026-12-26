@@ -33,6 +33,7 @@ import {
   shortenCopy,
 } from "./whatsapp-interactive.js";
 import { handleAppointmentManagement } from "./whatsapp-reminders.js";
+import { handleFollowupInbound } from "./whatsapp-followups.js";
 import { scheduleMariaNotification } from "./maria-notify.js";
 
 const TYPING_TARGET_MIN_MS = 1200;
@@ -415,6 +416,34 @@ export async function processInboundMessage(env, ctx, { phone, text, profileName
   } catch (err) {
     console.error(JSON.stringify({ event: "maria_lead_notify_failed", message: String(err?.message || err).slice(0, 160) }));
   }
+
+  // Follow-up opt-out / opt-in keywords and quick replies from automated follow-ups.
+  const followup = await handleFollowupInbound(env, {
+    conv,
+    phone: normalizedPhone,
+    text,
+    replyId,
+    lang: conv?.language === "en" || (!replyId && detectEnglish(text)) ? "en" : "es",
+    isPaid,
+  }).catch((err) => {
+    console.error(JSON.stringify({ event: "wa_followup_inbound_error", message: String(err?.message || err).slice(0, 160) }));
+    return null;
+  });
+  if (followup) {
+    const rendered = followup.payloads.map((p) => sanitizePayload(p, streetAddress, isPaid));
+    if (followup.patch?.state) {
+      await db.prepare("UPDATE wa_conversations SET state = ?, updated_at = unixepoch() WHERE phone = ?")
+        .bind(followup.patch.state, normalizedPhone).run();
+    }
+    await humanTypingPause(typingStartedAt, deps);
+    let lastResult = null;
+    for (const p of rendered) lastResult = await sendWhatsAppPayload(env, p, send);
+    return { reply: rendered.map(payloadText).join(" "), tier: conv?.discount_tier || 15, bookingId: conv?.booking_id || null, paymentUrl: conv?.payment_url || null, sendResult: lastResult, payloads: rendered };
+  }
+
+  // "Continuar reserva" / "Reservar próxima" from a follow-up: resume an unpaid reservation with a fresh
+  // payment button, otherwise reopen the service categories.
+  if (replyId === "fu:continue") replyId = !isPaid && conv?.booking_id && conv?.payment_url ? "pay:resend" : "menu:categories";
 
   const managed = await handleAppointmentManagement(env, ctx, {
     conv: { ...conv, phone: normalizedPhone },
