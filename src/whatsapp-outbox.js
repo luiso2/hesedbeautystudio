@@ -8,13 +8,31 @@ const TITLES = {
   declined: ["Horario no disponible", "Time unavailable"],
   cancelled: ["Cita cancelada", "Appointment cancelled"],
   pending: ["Cita pendiente de confirmación", "Appointment awaiting confirmation"],
-  paid: ["Pago de reserva registrado", "Booking payment received"],
+  paid: ["Cita confirmada", "Appointment confirmed"],
   balance: ["Saldo cobrado", "Balance paid"],
   extra: ["Cobro adicional registrado", "Additional payment received"],
   refunded: ["Reembolso emitido", "Refund issued"],
   gift: ["Compra de tarjeta de regalo", "Gift card purchase"],
-  payment: ["Pago recibido", "Payment received"],
+  payment: ["Cita confirmada", "Appointment confirmed"],
 };
+
+// Studio-only alerts for María (mirrored into wa_outbox by the notices trigger and
+// removed right after). They must never reach a client.
+export function isStudioOnlyNotice(kind) {
+  const k = String(kind || "");
+  return k.startsWith("wa_") || k === "rescheduled";
+}
+
+const PAID_KINDS = new Set(["paid", "payment", "balance", "extra", "confirmed"]);
+
+// Never show an apartment/unit number in the studio address.
+export function cleanStudioAddress(streetAddress) {
+  return String(streetAddress || "")
+    .replace(/,?\s*(?:apt\.?|apartment|apto\.?|apartamento|unit|unidad|suite|ste\.?|#)\s*[\w-]+/gi, "")
+    .replace(/\s+,/g, ",")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
 
 const usd = (cents) => "US$" + (cents / 100).toFixed(2);
 
@@ -103,22 +121,39 @@ export function buildWhatsAppNoticeText(job, streetAddress = "") {
     ),
     paid: job.price_from
       ? tr(
-          "¡Gracias! Registramos el pago de tu depósito y tu espacio quedó reservado. El precio final se acuerda con María.",
-          "Thank you! Your deposit payment was received and your slot is reserved. The final price will be confirmed with María.",
+          "Gracias por tu confianza. Recibimos tu pago y tu cita quedó confirmada. El precio final lo acordamos contigo en el estudio.",
+          "Thank you for your trust. We received your payment and your appointment is confirmed. We will agree on the final price with you at the studio.",
         )
       : tr(
-          "¡Gracias! Registramos el pago de tu depósito y tu espacio quedó reservado.",
-          "Thank you! Your deposit payment was received and your slot is reserved.",
+          "Gracias por tu confianza. Recibimos tu pago y tu cita quedó confirmada. Te esperamos en el estudio.",
+          "Thank you for your trust. We received your payment and your appointment is confirmed. We look forward to welcoming you at the studio.",
         ),
     gift: tr(
       "Tu compra de tarjeta de regalo quedó registrada.",
       "Your gift card purchase was recorded.",
     ),
     refunded: tr(
-      "Merktop registró tu reembolso. Tu banco determinará cuándo aparece en tu cuenta.",
-      "Merktop recorded your refund. Your bank will determine when it appears in your account.",
+      "Tu reembolso fue emitido. Tu banco determinará cuándo aparece en tu cuenta.",
+      "Your refund was issued. Your bank will determine when it appears in your account.",
     ),
-  }[job.kind] || tr("Merktop registró este pago en María Hesed.", "Merktop recorded this payment at María Hesed.");
+    balance: tr(
+      "Gracias, recibimos el pago de tu saldo.",
+      "Thank you, we received your balance payment.",
+    ),
+    extra: tr(
+      "Gracias, recibimos tu pago adicional.",
+      "Thank you, we received your additional payment.",
+    ),
+    payment: job.price_from
+      ? tr(
+          "Gracias por tu confianza. Recibimos tu pago y tu cita quedó confirmada. El precio final lo acordamos contigo en el estudio.",
+          "Thank you for your trust. We received your payment and your appointment is confirmed. We will agree on the final price with you at the studio.",
+        )
+      : tr(
+          "Gracias por tu confianza. Recibimos tu pago y tu cita quedó confirmada. Te esperamos en el estudio.",
+          "Thank you for your trust. We received your payment and your appointment is confirmed. We look forward to welcoming you at the studio.",
+        ),
+  }[job.kind] || tr("Gracias, recibimos tu pago.", "Thank you, we received your payment.");
 
   const lines = [`*${title} · María Hesed*`, "", intro, ""];
 
@@ -127,9 +162,11 @@ export function buildWhatsAppNoticeText(job, streetAddress = "") {
       dateStyle: "long",
       timeZone: "America/New_York",
     }).format(new Date(job.requested_date + "T12:00:00Z"));
-    const slotLabel = job.kind === "confirmed" || job.kind === "paid"
+    const slotLabel = job.kind === "confirmed"
       ? tr("Cita", "Appointment")
-      : tr("Horario solicitado", "Requested time");
+      : ["paid", "payment", "balance", "extra"].includes(job.kind)
+        ? tr("Fecha y hora", "Date and time")
+        : tr("Horario solicitado", "Requested time");
     lines.push(`*${slotLabel}:* ${date} · ${job.requested_time} (Miami)`);
 
     let treatments = [];
@@ -162,10 +199,14 @@ export function buildWhatsAppNoticeText(job, streetAddress = "") {
     lines.push(`*${tr("Referencia", "Reference")}:* ${reference}`);
   }
 
-  const revealAddress = (job.kind === "paid" || job.kind === "confirmed") && streetAddress;
+  const address = cleanStudioAddress(streetAddress);
+  const paidState = job.payment_status == null
+    ? PAID_KINDS.has(job.kind)
+    : job.payment_status === "paid" || ["balance", "extra"].includes(job.kind);
+  const revealAddress = PAID_KINDS.has(job.kind) && paidState && address;
   if (revealAddress) {
     lines.push("");
-    lines.push(`📍 *${tr("Dirección del estudio", "Studio address")}:* ${streetAddress}`);
+    lines.push(`📍 *${tr("Dirección del estudio", "Studio address")}:* ${address}`);
   } else {
     lines.push("");
     lines.push("María Hesed · West Miami, FL 33144");
@@ -221,7 +262,8 @@ export async function flushWhatsAppOutbox(env, scope = null, send = fetch) {
     ({ results } = await db.prepare(
     `SELECT o.id, o.attempts, o.event_key, o.booking_id, o.phone, o.kind, o.amount_cents,
             b.customer_name, b.customer_email, b.customer_phone, b.requested_date,
-            b.requested_time, b.items_json, b.service_name, b.option_name, b.terms_json, b.price_from
+            b.requested_time, b.items_json, b.service_name, b.option_name, b.terms_json, b.price_from,
+            b.payment_status
      FROM wa_outbox o
      LEFT JOIN booking_requests b ON b.id = o.booking_id
      WHERE o.status = 'pending' AND o.retry_at <= unixepoch()
@@ -241,6 +283,12 @@ export async function flushWhatsAppOutbox(env, scope = null, send = fetch) {
        WHERE id = ? AND attempts = ? AND status = 'pending' AND retry_at <= unixepoch()`,
     ).bind(job.id, job.attempts).run();
     if (!claim.meta.changes) continue;
+
+    if (isStudioOnlyNotice(job.kind)) {
+      await db.prepare("DELETE FROM wa_outbox WHERE id = ? AND status = 'pending'").bind(job.id).run();
+      console.log(JSON.stringify({ event: "wa_outbox_studio_only_skipped", id: job.id, kind: job.kind }));
+      continue;
+    }
 
     const normalized = normalizePhone(job.phone);
     const conv = await db.prepare(

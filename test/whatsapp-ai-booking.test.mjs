@@ -414,7 +414,7 @@ test("end-to-end WhatsApp webhook: verification, phone filter, negotiation 15->2
     assert.equal(whRes.status, 200);
 
     await flushWhatsAppOutbox(env, conv2.booking_id, mockSend);
-    const paidSent = sentWhatsApp.find((m) => m.text.includes("Pago de reserva registrado"));
+    const paidSent = sentWhatsApp.find((m) => m.text.includes("Cita confirmada"));
     assert.ok(paidSent, "expected paid WhatsApp confirmation message");
     assert.equal(paidSent.text.includes(streetAddr), true);
     assert.equal(paidSent.text.includes(conv2.booking_id.slice(0, 8).toUpperCase()), true);
@@ -1159,5 +1159,148 @@ test("María gets email and WhatsApp on new lead, booking, payment, reschedule a
   } finally {
     globalThis.fetch = prevFetch;
     restore();
+  }
+});
+
+// ---- Client-facing copy never mentions Merktop; paid confirmations read as María Hesed ----
+import { bookingMessage } from "../src/booking-mail.js";
+import { cleanStudioAddress, isStudioOnlyNotice } from "../src/whatsapp-outbox.js";
+import * as bookingTranslations from "../src/booking-translations.js";
+import { EN as SITE_EN } from "../src/i18n.js";
+
+const withoutUrls = (text) => String(text || "").replace(/https?:\/\/\S+/g, "");
+const mentionsMerktop = (text) => /merktop/i.test(withoutUrls(text));
+
+test("client WhatsApp notices never mention Merktop and the paid confirmation reads naturally with the studio address", () => {
+  const base = {
+    booking_id: "4bd039dd-63b2-41c0-a740-a60856e95efb",
+    requested_date: "2026-12-26",
+    requested_time: "09:00",
+    items_json: JSON.stringify([{ name: { es: "Masaje con Aromaterapia", en: "Aromatherapy Massage" }, optionName: { es: "60 min", en: "60 min" }, price: 89.25 }]),
+    amount_cents: 4000,
+  };
+  const kinds = ["request", "confirmed", "declined", "cancelled", "pending", "paid", "balance", "extra", "refunded", "gift", "payment", "unknown_kind"];
+  for (const lang of ["es", "en"]) {
+    for (const kind of kinds) {
+      for (const payment_status of ["awaiting_payment", "paid"]) {
+        const text = buildWhatsAppNoticeText({ ...base, kind, payment_status, terms_json: JSON.stringify({ language: lang }) }, STREET);
+        assert.equal(mentionsMerktop(text), false, kind + "/" + lang + " mentions Merktop: " + text);
+        if (payment_status !== "paid" && !["balance", "extra"].includes(kind)) {
+          assert.equal(text.includes("950 SW 57th"), false, kind + " leaked the street before payment");
+        }
+      }
+    }
+  }
+  const paid = buildWhatsAppNoticeText({ ...base, kind: "paid", payment_status: "paid", terms_json: JSON.stringify({ language: "es" }) }, STREET);
+  assert.match(paid, /^\*Cita confirmada · María Hesed\*/);
+  assert.match(paid, /Recibimos tu pago y tu cita quedó confirmada/);
+  assert.match(paid, /\*Fecha y hora:\* 26 de diciembre de 2026 · 09:00 \(Miami\)/);
+  assert.equal(paid.includes("Horario solicitado"), false);
+  assert.match(paid, /\*Masaje con Aromaterapia · 60 min:\* US\$89\.25/);
+  assert.match(paid, /\*Referencia:\* 4BD039DD/);
+  assert.equal(paid.includes("Dirección del estudio:* 950 SW 57th Ave, West Miami, FL 33144"), true);
+  assert.equal(/apt/i.test(paid), false);
+
+  // The screenshot case: a "payment" kind notice after deposit.paid.
+  const payment = buildWhatsAppNoticeText({ ...base, kind: "payment", payment_status: "paid" }, STREET);
+  assert.match(payment, /Cita confirmada/);
+  assert.match(payment, /Fecha y hora:/);
+  assert.equal(payment.includes(STREET), true);
+
+  // Unpaid request keeps the public area only.
+  const request = buildWhatsAppNoticeText({ ...base, kind: "request", payment_status: "awaiting_payment" }, STREET);
+  assert.equal(request.includes("West Miami, FL 33144"), true);
+  assert.equal(request.includes("950 SW 57th"), false);
+
+  // Apartment numbers are never shown.
+  assert.equal(cleanStudioAddress("950 SW 57th Ave, Apt 615, West Miami, FL 33144"), "950 SW 57th Ave, West Miami, FL 33144");
+  const paidApt = buildWhatsAppNoticeText({ ...base, kind: "paid", payment_status: "paid" }, "950 SW 57th Ave Apt 615, West Miami, FL 33144");
+  assert.equal(/615/.test(paidApt), false);
+  assert.equal(paidApt.includes("950 SW 57th Ave, West Miami, FL 33144"), true);
+});
+
+test("client emails never mention Merktop; paid emails include the full studio address only after payment", () => {
+  const base = {
+    booking_id: "4bd039dd-63b2-41c0-a740-a60856e95efb",
+    customer_email: "clienta@example.com",
+    requested_date: "2026-12-26",
+    requested_time: "09:00",
+    items_json: JSON.stringify([{ name: { es: "Masaje con Aromaterapia", en: "Aromatherapy Massage" }, optionName: { es: "60 min", en: "60 min" }, price: 89.25 }]),
+    service_name: "Masaje con Aromaterapia",
+    option_name: "60 min",
+    amount_cents: 4000,
+  };
+  const env = { BOOKING_MAIL_FROM: "María Hesed <reservas@example.com>", BOOKING_STUDIO_EMAIL: "studio@example.com" };
+  const kinds = ["request", "confirmed", "declined", "cancelled", "pending", "paid", "balance", "extra", "refunded", "gift", "payment"];
+  for (const language of ["es", "en"]) {
+    for (const kind of kinds) {
+      for (const payment_status of ["awaiting_payment", "paid"]) {
+        const mail = bookingMessage({ ...base, audience: "customer", kind, payment_status, terms_json: JSON.stringify({ language }) }, env, STREET);
+        for (const part of [mail.subject, mail.text, mail.html]) {
+          assert.equal(mentionsMerktop(part), false, kind + "/" + language + " email mentions Merktop");
+        }
+        if (payment_status !== "paid" && !["balance", "extra"].includes(kind)) {
+          assert.equal(mail.text.includes("950 SW 57th"), false, kind + " email leaked street before payment");
+          assert.equal(mail.text.includes("West Miami, FL 33144"), true);
+        }
+      }
+    }
+  }
+  const paid = bookingMessage({ ...base, audience: "customer", kind: "paid", payment_status: "paid", terms_json: "{}" }, env, STREET);
+  assert.match(paid.subject, /^Cita confirmada/);
+  assert.match(paid.text, /Recibimos tu pago y tu cita quedó confirmada/);
+  assert.match(paid.text, /Fecha y hora — /);
+  assert.equal(paid.text.includes("Dirección del estudio: 950 SW 57th Ave, West Miami, FL 33144"), true);
+  assert.equal(paid.html.includes("950 SW 57th Ave, West Miami, FL 33144"), true);
+
+  for (const kind of ["paid", "refunded", "balance", "extra", "payment", "wa_booking", "wa_lead", "rescheduled"]) {
+    const studio = bookingMessage({ ...base, audience: "studio", kind, payment_status: "paid", terms_json: "{}" }, env, STREET);
+    for (const part of [studio.subject, studio.text, studio.html]) {
+      assert.equal(mentionsMerktop(part), false, "studio " + kind + " email mentions Merktop");
+    }
+  }
+});
+
+test("studio-only WhatsApp alerts (wa_booking etc.) are never delivered to the client", async () => {
+  assert.equal(isStudioOnlyNotice("wa_booking"), true);
+  assert.equal(isStudioOnlyNotice("rescheduled"), true);
+  assert.equal(isStudioOnlyNotice("paid"), false);
+  const restore = mockMerktop();
+  try {
+    const h = harness();
+    const bookingId = await bookFacialViaTaps(h);
+    assert.ok(bookingId);
+    // Simulate the race where the studio alert is flushed before it is removed.
+    await h.db.prepare("INSERT OR IGNORE INTO booking_notices(event_key, booking_id, kind) VALUES (?, ?, 'wa_booking')")
+      .bind("maria/booking/race/" + bookingId, bookingId).run();
+    const queued = await h.db.prepare("SELECT COUNT(*) AS n FROM wa_outbox WHERE booking_id = ? AND kind = 'wa_booking'").bind(bookingId).first();
+    assert.equal(queued.n, 1);
+    const clientBefore = h.calls.length;
+    await flushWhatsAppOutbox(h.env, bookingId, async (url, init) => {
+      const body = JSON.parse(init.body);
+      h.calls.push({ url, body });
+      return Response.json({ messages: [{ id: "wamid.out.x" }] });
+    });
+    const delivered = h.calls.slice(clientBefore).map((c) => c.body?.text?.body || "").filter(Boolean);
+    for (const text of delivered) {
+      assert.equal(/Pago recibido|Horario solicitado/.test(text), false, "studio alert leaked to client: " + text);
+    }
+    const left = await h.db.prepare("SELECT COUNT(*) AS n FROM wa_outbox WHERE booking_id = ? AND kind = 'wa_booking'").bind(bookingId).first();
+    assert.equal(left.n, 0);
+  } finally {
+    restore();
+  }
+});
+
+test("website booking, gift card and footer copy never mention Merktop", () => {
+  const strings = [];
+  const walk = (v) => { if (typeof v === "string") strings.push(v); else if (v && typeof v === "object") Object.values(v).forEach(walk); };
+  walk(bookingTranslations);
+  walk(SITE_EN);
+  for (const s of strings) assert.equal(mentionsMerktop(s), false, "translation mentions Merktop: " + s);
+  for (const file of ["index.html", "reservar.html", "resena.html", "scripts/category-search-page.mjs"]) {
+    const html = readFileSync(new URL("../" + file, import.meta.url), "utf8");
+    const visible = html.replace(/href="[^"]*"/g, "").replace(/<!--[\s\S]*?-->/g, "");
+    assert.equal(/merktop/i.test(visible), false, file + " shows Merktop");
   }
 });

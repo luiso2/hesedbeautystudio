@@ -380,7 +380,8 @@ test('request, verified payment and actual confirmation have separate bilingual 
     assert.equal(sent.length,2);
     for(let i=0;i<2;i++)assert.equal(await fire('deposit.paid',data),200);
     assert.equal(sent.length,4);
-    assert.ok(sent.slice(2).every(m=>m.text.includes('US$40.00')&&!m.subject.includes('confirmed')));
+    assert.ok(sent.slice(2).every(m=>m.text.includes('US$40.00')&&/confirm/i.test(m.subject)));
+    assert.ok(sent.slice(2).every(m=>!/merktop/i.test((m.subject+m.text+m.html).replace(/https?:\/\/\S+/g,''))));
     for(let i=0;i<2;i++){
       const res=await worker.fetch(req('/api/admin/bookings/'+id,{status:'confirmed'},true,'PATCH'),env,ctx);
       assert.equal(res.status,200);await Promise.all(tasks);

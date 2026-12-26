@@ -53,7 +53,7 @@ export const EN = {
   "gift.recipientEmail": "Their email",
   "gift.message": "Your message · optional",
   "gift.total": "Your gift's value",
-  "gift.secure": "Secure payment with Merktop and Stripe. The card activates once payment is complete.",
+  "gift.secure": "Secure payment. The card activates once payment is complete.",
   "gift.fallback": "Choose the amount and personalize your Gift Card on our payment page.",
   "gift.buy": "Buy Gift Card",
 
