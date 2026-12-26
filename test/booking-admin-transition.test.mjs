@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync} from 'node:fs';
 import worker from '../src/worker.js';
-import {flushBookingMail} from '../src/booking-mail.js';
+import {flushBookingMail, bookingMessage} from '../src/booking-mail.js';
 const id='a0000000-0000-4000-8000-000000000001';
 const link='https://g.page/r/fixture-only/review';
 const admin='fixture-admin';
@@ -64,4 +64,15 @@ test('mail holds ambiguous attempted >23h first; obsolete fresh notices are skip
  assert.equal(f.sent.filter(x=>x.kind==='request').length,2);assert.equal(f.sent.filter(x=>x.kind==='paid').length,2);
  f.db.exec('UPDATE booking_mail SET retry_at=0');await flushBookingMail(f.env,null,f.send);assert.equal(f.sent.length,6);
  }finally{f.db.close()}
+});
+
+test('confirmed public contact changes only the customer action link; no recipient or staff dashboard changes',()=>{
+ const env={BOOKING_MAIL_FROM:'studio@fixture.invalid',BOOKING_STUDIO_EMAIL:'admin@fixture.invalid'};
+ const job={kind:'paid',audience:'customer',customer_email:'customer@fixture.invalid',amount_cents:4000,terms_json:'{"language":"en"}'};
+ const customer=bookingMessage(job,env),studio=bookingMessage({...job,audience:'studio'},env);
+ assert.deepEqual(customer.to,[job.customer_email]);assert.equal(customer.reply_to,env.BOOKING_STUDIO_EMAIL);
+ assert.match(customer.html,/href="https:\/\/wa.me\/13048505513"/);assert.match(customer.text,/https:\/\/wa.me\/13048505513/);
+ assert.doesNotMatch(customer.text,/17867095791/);assert.match(customer.text,/US\$40.00/);
+ assert.deepEqual(studio.to,[env.BOOKING_STUDIO_EMAIL]);assert.equal(studio.reply_to,job.customer_email);
+ assert.match(studio.text,/https:\/\/payments.merktop.com\//);assert.doesNotMatch(studio.text,/wa.me\//);
 });
