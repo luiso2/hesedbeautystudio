@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { load } from 'cheerio';
+import { runInNewContext } from 'node:vm';
 import { categories } from '../scripts/search-content.mjs';
 import { booking, categoryPaths, home, renderStudioPage, woodPaths } from '../scripts/search-html.mjs';
 import { categoryPage } from '../scripts/category-search-page.mjs';
 import { woodTherapyPage } from '../scripts/wood-search-page.mjs';
-import { STUDIO_PHONE_DIGITS, STUDIO_PHONE_E164, STUDIO_PHONE_SCHEMA, studioWhatsApp } from '../src/site-contact.js';
+import { STUDIO_PHONE_DIGITS, STUDIO_PHONE_E164, STUDIO_PHONE_SCHEMA, studioWhatsApp, whatsappLabel } from '../src/site-contact.js';
 import { EN } from '../src/i18n.js';
 import { translations } from '../src/booking-translations.js';
 import { bookingMessage } from '../src/booking-mail.js';
@@ -40,7 +41,7 @@ for(const [path,html,hasSchema] of pages){
       assert.equal(link,studioWhatsApp());
     }
     const cta=$('.wa-float');
-    assert.ok(cta.attr('aria-label'));assert.equal(cta.attr('target'),'_blank');
+    assert.equal(cta.attr('aria-label'),path.startsWith('/en/')?'Chat on WhatsApp':'Chatear por WhatsApp');assert.equal(cta.attr('target'),'_blank');
     assert.match(cta.attr('rel'),/noopener/);assert.equal(cta.find('svg').attr('aria-hidden'),'true');
     for(const el of $('a[href^="tel:"]').toArray())assert.equal($(el).attr('href'),'tel:'+STUDIO_PHONE_E164);
     assert.equal($('footer a[href="https://www.merktop.com"], .footer__powered').length,0);
@@ -88,4 +89,34 @@ test('customer email contact link uses confirmed number without changing recipie
   assert.deepEqual(studio.to,[env.BOOKING_STUDIO_EMAIL]);assert.equal(studio.reply_to,job.customer_email);
   assert.match(studio.text,/https:\/\/payments.merktop.com\//);
   assert.doesNotMatch(studio.text,/wa.me\//);
+});
+
+// Execute the actual in-page language transition with only its unrelated UI
+// rendering collaborators stubbed. The contact element is the rendered HTML.
+test('booking language switch updates the accessible WhatsApp name in both directions',()=>{
+  const $html=load(renderStudioPage(bookingSource,'es',true));
+  const code=readFileSync(new URL('src/reservar.js',root),'utf8');
+  const source=code.slice(code.indexOf('function setLang(next, save = false)'),code.indexOf('\n$$("[data-lang]").forEach((button) =>\n  button.addEventListener'));
+  assert.ok(source.startsWith('function setLang(') && source.trimEnd().endsWith('}'));
+  const label=()=>$html('.wa-float').attr('aria-label');
+  const href=$html('.wa-float').attr('href');
+  const element={setAttribute:(key,value)=>$html('.wa-float').attr(key,value)};
+  const canonical={href:'https://mariahesed.com/reservar'};
+  const document={
+    documentElement:{lang:'es'},
+    querySelector:selector=>selector.includes('hreflang')?{href:selector.includes('"en"')?'https://mariahesed.com/en/book':'https://mariahesed.com/reservar'}:canonical,
+    querySelectorAll:()=>[],
+  };
+  const stub={setAttribute(){},placeholder:''};
+  const context={document,lang:'es',URL,location:{search:'?service=facial-deep-clean',hash:'#booking'},
+    history:{replaceState(){},state:{}},translations,bookingTerms:{es:{},en:{}},tr:key=>key,
+    $:selector=>selector==='.wa-float'?element:stub,$$:()=>[],renderCategories(){},renderServices(){},updateSummary(){},step:1,localStorage:{setItem(){}},
+    whatsappLabel};
+  runInNewContext(source,context);
+  for (const [lang,expected] of [['en','Chat on WhatsApp'],['es','Chatear por WhatsApp'],['en','Chat on WhatsApp']]){
+    context.setLang(lang,true);
+    assert.equal(document.documentElement.lang,lang);
+    assert.equal(label(),expected);
+    assert.equal($html('.wa-float').attr('href'),href);
+  }
 });

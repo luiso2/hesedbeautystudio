@@ -56,5 +56,5 @@ export function categoryPage(category, lang, descriptions = new Map()) {
 <main>${nav.trail}<div class="intro"><div><h1>${escape(c.title)}</h1><p>${escape(c.description)}</p></div>${cover}</div>
 <div class="services">${services.map(service => serviceRow(service, lang, descriptions)).join("\n")}</div>
 <section class="guide"><h2>${escape(c.heading)}</h2>${c.paragraphs.map(p => `<p>${escape(p)}</p>`).join("\n")}<a href="${home[lang]}#servicios">${lang === "en" ? "Explore all treatments" : "Explorar todos los tratamientos"}</a></section>${nav.related}</main>
-<footer><a href="${home[lang]}">${business.name}</a><span>West Miami 33144</span><a href="tel:${STUDIO_PHONE_E164}">${STUDIO_PHONE_LOCAL}</a></footer>${whatsappFloat()}</body></html>`;
+<footer><a href="${home[lang]}">${business.name}</a><span>West Miami 33144</span><a href="tel:${STUDIO_PHONE_E164}">${STUDIO_PHONE_LOCAL}</a></footer>${whatsappFloat(lang)}</body></html>`;
 }

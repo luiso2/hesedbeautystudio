@@ -1,4 +1,4 @@
-import { studioWhatsApp } from "./site-contact.js";
+import { studioWhatsApp, whatsappLabel } from "./site-contact.js";
 import { validEmail } from "./booking-email.js";
 import { translations } from "./booking-translations.js";
 import { servicePricing, usdPrice } from './promotion.js';
@@ -325,6 +325,7 @@ function renderReview() {
 function setLang(next, save = false) {
   lang = next === "en" ? "en" : "es";
   document.documentElement.lang = lang;
+  $(".wa-float")?.setAttribute("aria-label", whatsappLabel(lang));
   if (save) {
     const destination = new URL(document.querySelector(`link[hreflang="${lang}"]`).href);
     history.replaceState(history.state, "", destination.pathname + location.search + location.hash);

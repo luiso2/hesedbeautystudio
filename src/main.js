@@ -4,6 +4,7 @@ import { initWoodTherapyScroll } from './wood-therapy-scroll.js';
 import { startOfferWinter } from './offer-winter.js';
 import { initReviews } from './reviews.js';
 import { EN } from "./i18n.js";
+import { whatsappLabel } from "./site-contact.js";
 import { initGiftCardForm } from "./gift-card-form.js";
 import { initSiteMotion } from "./site-motion.js";
 
@@ -21,6 +22,7 @@ const copy = (es, en) => (lang === "en" ? en : es);
 function setLang(next) {
   lang = next === "en" ? "en" : "es";
   document.documentElement.lang = lang;
+  $(".wa-float")?.setAttribute("aria-label", whatsappLabel(lang));
   $$("[data-i18n]").forEach((el) => {
     const value = (lang === "en" ? EN : ES)[el.dataset.i18n];
     if (value != null) el.innerHTML = value;

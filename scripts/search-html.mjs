@@ -1,5 +1,5 @@
 import { load } from "cheerio";
-import { STUDIO_PHONE_SCHEMA } from "../src/site-contact.js";
+import { STUDIO_PHONE_SCHEMA, whatsappLabel } from "../src/site-contact.js";
 import { catalogOffer, servicePricing, usdPrice } from "../src/promotion.js";
 import { EN } from "../src/i18n.js";
 import { translations } from "../src/booking-translations.js";
@@ -99,6 +99,7 @@ export function renderStudioPage(html, lang, isBooking) {
   const title = isBooking ? translations[lang].pageTitle : titles[lang];
   const description = (isBooking ? bookingDescriptions : descriptions)[lang];
   if (lang === "en") englishMarkup($);
+  $(".wa-float").attr("aria-label", whatsappLabel(lang));
   if (isBooking) {
     $("[data-t]").each((_, el) => {
       const key = $(el).attr("data-t");

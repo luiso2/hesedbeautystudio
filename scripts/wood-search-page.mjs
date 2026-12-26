@@ -72,5 +72,5 @@ export function woodTherapyPage(lang) {
 <section class="guide"><h2>${escaped(c.details)}</h2>${c.paragraphs.map(p => `<p>${escaped(p)}</p>`).join("")}
 <p><a href="${studioWhatsApp()}">${escaped(c.contact)}</a></p>
 <p><a href="${c.allPath}">${escaped(c.all)}</a></p></section>${nav.related}</main>
-<footer><a href="${home[lang]}">María Hesed · Aesthetic Studio</a><span>West Miami, FL 33144</span><a href="tel:${STUDIO_PHONE_E164}">${STUDIO_PHONE_LOCAL}</a></footer>${whatsappFloat()}</body></html>`;
+<footer><a href="${home[lang]}">María Hesed · Aesthetic Studio</a><span>West Miami, FL 33144</span><a href="tel:${STUDIO_PHONE_E164}">${STUDIO_PHONE_LOCAL}</a></footer>${whatsappFloat(lang)}</body></html>`;
 }
