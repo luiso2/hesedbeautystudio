@@ -290,8 +290,8 @@ export async function sendTypingIndicator(env, messageId, send = fetch) {
       return { ok: false, code: `provider_${response.status}` };
     }
     return { ok: true };
-  } catch (err) {
-    console.error(JSON.stringify({ event: "wa_typing_indicator_failed", error: String(err?.message || err).slice(0, 160) }));
+  } catch {
+    console.error(JSON.stringify({ event: "wa_typing_indicator_failed", reason: "network" }));
     return { ok: false, code: "network" };
   }
 }

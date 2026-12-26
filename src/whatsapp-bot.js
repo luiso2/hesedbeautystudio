@@ -32,6 +32,7 @@ import {
   paymentPayload,
   shortenCopy,
 } from "./whatsapp-interactive.js";
+import { resolveVoiceNoteText } from "./whatsapp-voice.js";
 import { handleAppointmentManagement } from "./whatsapp-reminders.js";
 import { handleFollowupInbound } from "./whatsapp-followups.js";
 import { scheduleMariaNotification } from "./maria-notify.js";
@@ -869,7 +870,8 @@ export async function handleWhatsAppWebhook(request, env, ctx, deps = {}) {
               : message.type === "interactive"
                 ? message.interactive?.button_reply?.title || message.interactive?.list_reply?.title || replyId
                 : "";
-        if ((!text || !text.trim()) && !replyId) continue;
+        const isAudio = message.type === "audio";
+        if (!isAudio && (!text || !text.trim()) && !replyId) continue;
 
         const dedupe = await env.BOOKINGS_DB.prepare(
           "INSERT OR IGNORE INTO wa_messages(message_id, phone) VALUES (?, ?)",
@@ -879,15 +881,21 @@ export async function handleWhatsAppWebhook(request, env, ctx, deps = {}) {
         const contact = contacts.find((c) => c.wa_id === message.from) || contacts[0];
         const profileName = contact?.profile?.name || null;
 
-        tasks.push(
-          processInboundMessage(env, ctx, {
-            phone: message.from,
-            text: String(text || "").trim(),
-            replyId,
-            profileName,
-            messageId: message.id,
-          }, deps),
-        );
+        const processText = (body) => processInboundMessage(env, ctx, {
+          phone: message.from,
+          text: body,
+          replyId,
+          profileName,
+          messageId: message.id,
+        }, deps);
+
+        if (isAudio) {
+          tasks.push(resolveVoiceNoteText(env, message, deps.send || fetch).then((transcript) => {
+            if (transcript) return processText(transcript);
+          }));
+        } else {
+          tasks.push(processText(String(text || "").trim()));
+        }
       }
     }
   }
