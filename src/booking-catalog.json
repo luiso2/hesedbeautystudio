@@ -335,7 +335,7 @@
       "es": "Diseño de Cejas",
       "en": "Brow Design"
     },
-    "price": null
+    "price": 35
   },
   {
     "id": "laminado-cejas",
@@ -344,7 +344,7 @@
       "es": "Laminado de Cejas",
       "en": "Brow Lamination"
     },
-    "price": null
+    "price": 50
   },
   {
     "id": "lash-lifting",
@@ -353,7 +353,7 @@
       "es": "Lash Lifting",
       "en": "Lash Lifting"
     },
-    "price": null
+    "price": 60
   },
   {
     "id": "depilacion-cera",

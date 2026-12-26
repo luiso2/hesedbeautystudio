@@ -130,7 +130,7 @@ test("server-side pricing enforces 15/25/30% tiers, $40 deposit rule, and consul
   assert.equal(wax30[0].price, 10.5);
 
   // Consult-only detection
-  const consult = resolveCartWithDiscount([{ serviceId: "lash-lifting" }], 15);
+  const consult = resolveCartWithDiscount([{ serviceId: "fibroblast-parpado" }], 15);
   assert.equal(isConsultOnlyItem(consult[0]), true);
 
   // Signed payment link
@@ -698,11 +698,32 @@ test("massage duration options, paginated waxing list and consult-only services 
   await h.tap("page:depilacion:1");
   assert.ok(rowsOf(h.last()).some((r) => r.id === "svc:depilacion-cera:area-15"));
 
-  await h.tap("svc:lash-lifting");
+  await h.tap("svc:fibroblast-parpado");
   p = h.last();
   assert.equal(p.interactive.type, "button");
   assert.match(bodyOf(p), /304 850 5513/);
   for (const r of h.replies()) assertInteractiveLimits(r);
+});
+
+test("brow and lash services show their promotional price and open booking slots", async () => {
+  const h = harness();
+  await h.text("Hola");
+  await h.tap("cat:cejas");
+  const choices = rowsOf(h.last());
+  for (const [serviceId, base, price, label] of [
+    ["diseno-cejas", 35, 29.75, "US$29.75"],
+    ["laminado-cejas", 50, 42.50, "US$42.50"],
+    ["lash-lifting", 60, 51, "US$51"],
+  ]) {
+    const [item] = resolveCartWithDiscount([{ serviceId }], 15);
+    assert.equal(item.basePrice, base);
+    assert.equal(item.price, price);
+    assert.equal(isConsultOnlyItem(item), false);
+    const choice = choices.find(r => r.id === "svc:" + serviceId);
+    assert.ok(choice.description.includes(label));
+    await h.tap(choice.id);
+    assert.equal(h.last().interactive.action.button, "Elegir día y hora");
+  }
 });
 
 test("every generated list, button and cta_url respects WhatsApp length limits", () => {
