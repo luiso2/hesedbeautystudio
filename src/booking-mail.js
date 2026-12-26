@@ -67,7 +67,7 @@ export function bookingMessage(job, env) {
   }
   if (reference) rows.push([tr("Referencia", "Reference"), reference]);
   const link = studio && job.booking_id ? "https://mariahesed.com/admin-reservas" : studio
-    ? "https://payments.merktop.com/" : "https://wa.me/17867095791";
+    ? "https://payments.merktop.com/" : "https://wa.me/13048505513";
   const action = studio ? (job.booking_id ? "Ver reservas" : "Ver Merktop Payments") : tr("Contactar a María", "Contact María");
   const subject = [title, "María Hesed", reference].filter(Boolean).join(" · ");
   const text = [subject, intro, ...rows.map(row => row.join(" — ")), action + " · " + link, "María Hesed · West Miami"].join("\n\n");

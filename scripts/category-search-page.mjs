@@ -1,3 +1,4 @@
+import { STUDIO_PHONE_E164, STUDIO_PHONE_LOCAL, whatsappFloat } from "../src/site-contact.js";
 import catalog from "../src/booking-catalog.json" with { type: "json" };
 import { servicePricing } from "../src/promotion.js";
 import { EN } from "../src/i18n.js";
@@ -55,5 +56,5 @@ export function categoryPage(category, lang, descriptions = new Map()) {
 <main>${nav.trail}<div class="intro"><div><h1>${escape(c.title)}</h1><p>${escape(c.description)}</p></div>${cover}</div>
 <div class="services">${services.map(service => serviceRow(service, lang, descriptions)).join("\n")}</div>
 <section class="guide"><h2>${escape(c.heading)}</h2>${c.paragraphs.map(p => `<p>${escape(p)}</p>`).join("\n")}<a href="${home[lang]}#servicios">${lang === "en" ? "Explore all treatments" : "Explorar todos los tratamientos"}</a></section>${nav.related}</main>
-<footer><a href="${home[lang]}">${business.name}</a><span>West Miami 33144</span><a href="tel:+17867095791">(786) 709-5791</a><a href="https://www.merktop.com">Powered by Merktop</a></footer></body></html>`;
+<footer><a href="${home[lang]}">${business.name}</a><span>West Miami 33144</span><a href="tel:${STUDIO_PHONE_E164}">${STUDIO_PHONE_LOCAL}</a></footer>${whatsappFloat()}</body></html>`;
 }

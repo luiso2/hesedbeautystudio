@@ -1,3 +1,4 @@
+import { STUDIO_PHONE_E164, STUDIO_PHONE_LOCAL, studioWhatsApp, whatsappFloat } from "../src/site-contact.js";
 import catalog from "../src/booking-catalog.json" with { type: "json" };
 import { servicePricing } from "../src/promotion.js";
 import { alternateTags, booking, business, domain, home, priceMarkup, woodPaths } from "./search-html.mjs";
@@ -69,7 +70,7 @@ export function woodTherapyPage(lang) {
 <a class="book" href="${request}">${escaped(c.book)}</a></div>
 <img src="${picture}" alt="${escaped(c.imageAlt)}" width="480" height="360" decoding="async"></section>
 <section class="guide"><h2>${escaped(c.details)}</h2>${c.paragraphs.map(p => `<p>${escaped(p)}</p>`).join("")}
-<p><a href="https://wa.me/17867095791">${escaped(c.contact)}</a></p>
+<p><a href="${studioWhatsApp()}">${escaped(c.contact)}</a></p>
 <p><a href="${c.allPath}">${escaped(c.all)}</a></p></section>${nav.related}</main>
-<footer><a href="${home[lang]}">María Hesed · Aesthetic Studio</a><span>West Miami, FL 33144</span><a href="tel:+17867095791">(786) 709-5791</a></footer></body></html>`;
+<footer><a href="${home[lang]}">María Hesed · Aesthetic Studio</a><span>West Miami, FL 33144</span><a href="tel:${STUDIO_PHONE_E164}">${STUDIO_PHONE_LOCAL}</a></footer>${whatsappFloat()}</body></html>`;
 }

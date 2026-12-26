@@ -658,3 +658,43 @@ html:has(.holiday-offer[open]) { overflow: hidden; }
   from { transform: scaleX(0); }
   to { transform: scaleX(1); }
 }
+
+/* Confirmed public floating WhatsApp contact. Leave the booking controls clear. */
+.wa-float {
+  position: fixed;
+  right: max(22px, env(safe-area-inset-right));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  z-index: 70;
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #17130f;
+  color: #f7efe4;
+  border: 1px solid #c5aa83;
+  box-shadow: 0 10px 28px #17130f33, 0 0 0 4px #c5aa8326;
+  transition: transform .22s ease, background-color .22s ease, color .22s ease, box-shadow .22s ease;
+}
+.wa-float svg { width: 26px; height: 26px; }
+.wa-float:hover { background: #85601f; color: #fffbf5; transform: translateY(-2px); box-shadow: 0 14px 32px #17130f3d, 0 0 0 5px #c5aa8333; }
+.wa-float:active { transform: translateY(0) scale(.97); }
+.wa-float:focus-visible { outline: 2px solid #85601f; outline-offset: 4px; }
+.booking-page { padding-bottom: 72px; }
+body:has(.service-picker[open]) .wa-float { opacity: 0; visibility: hidden; pointer-events: none; }
+@media (max-width: 1150px) {
+  .wa-float { right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); width: 50px; height: 50px; }
+  .wa-float svg { width: 24px; height: 24px; }
+}
+@media (max-width: 650px) {
+  .wa-float { width: 48px; height: 48px; }
+  .booking-page { padding-bottom: 64px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wa-float { transition: none; }
+  .wa-float:hover, .wa-float:active { transform: none; }
+}
+@media (max-width: 900px) {
+  .booking-page .booking-next, .booking-page .booking-add--summary, .booking-page .booking-success-page__actions a { margin-right: 56px; }
+  .booking-page .booking-add--summary { width: calc(100% - 56px); }
+}

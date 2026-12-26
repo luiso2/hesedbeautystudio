@@ -1,3 +1,4 @@
+import { studioWhatsApp } from "./site-contact.js";
 import { validEmail } from "./booking-email.js";
 import { translations } from "./booking-translations.js";
 import { servicePricing, usdPrice } from './promotion.js';
@@ -457,7 +458,7 @@ $("#booking-wizard").addEventListener("submit", async (event) => {
       `${tr("preferred")}: ${payload.date} ${payload.time} (Miami)`,
       `${tr("reference")}: ${result.id}`,
     ].join("\n");
-    $("#booking-whatsapp").href = `https://wa.me/17867095791?text=${encodeURIComponent(message)}`;
+    $("#booking-whatsapp").href = studioWhatsApp(message);
     success.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
     success.focus({ preventScroll: true });
   } catch (error) {
