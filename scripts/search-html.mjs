@@ -1,3 +1,4 @@
+import { withWhatsApp } from "./whatsapp-float.mjs";
 import { load } from "cheerio";
 import { catalogOffer, servicePricing, usdPrice } from "../src/promotion.js";
 import { EN } from "../src/i18n.js";
@@ -141,5 +142,5 @@ export function renderStudioPage(html, lang, isBooking) {
   $('meta[name="robots"]').attr("content", "index,follow,max-image-preview:large");
   $('link[rel="canonical"]').remove();
   $("head").append(`<link rel="canonical" href="${domain}${paths[lang]}">\n` + alternateTags(paths));
-  return $.html();
+  return withWhatsApp($.html(), lang);
 }

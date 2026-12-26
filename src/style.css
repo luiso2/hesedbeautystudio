@@ -1261,24 +1261,6 @@ summary:focus-visible,
   font-size: 9px;
   color: var(--muted);
 }
-.wa-float {
-  position: fixed;
-  right: 24px;
-  bottom: 24px;
-  z-index: 70;
-  width: 50px;
-  height: 50px;
-  display: grid;
-  place-items: center;
-  background: var(--ink);
-  color: var(--ivory);
-  border: 1px solid #ffffff70;
-  border-radius: 50%;
-  box-shadow: 0 4px 20px #0002;
-}
-.wa-float:hover {
-  background: var(--gold);
-}
 @media (min-width: 1600px) {
   .hero__media {
     height: 650px;
@@ -1618,12 +1600,6 @@ summary:focus-visible,
     gap: 8px;
     margin-top: 32px;
     padding-right: 45px;
-  }
-  .wa-float {
-    right: 16px;
-    bottom: 16px;
-    width: 46px;
-    height: 46px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

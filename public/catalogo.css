@@ -276,32 +276,6 @@ footer { flex-wrap: wrap; }
   .catalog-trail + .intro { margin-top: 16px; }
 }
 
-/* Floating WhatsApp button, matching the studio's ink and gold palette. */
-.wa-float {
-  position: fixed;
-  right: max(22px, env(safe-area-inset-right));
-  bottom: max(22px, env(safe-area-inset-bottom));
-  z-index: 70;
-  width: 54px;
-  height: 54px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: #17130f;
-  color: #f7efe4;
-  border: 1px solid #c5aa83;
-  box-shadow: 0 10px 28px #17130f33, 0 0 0 4px #c5aa8326;
-  transition: transform .22s ease, background-color .22s ease, box-shadow .22s ease;
-}
-.wa-float svg { width: 26px; height: 26px; }
-.wa-float:hover { background: #85601f; color: #fffbf5; transform: translateY(-2px); box-shadow: 0 14px 32px #17130f3d, 0 0 0 5px #c5aa8333; }
-.wa-float:focus-visible { outline: 2px solid #85601f; outline-offset: 4px; }
-body.studio-page { padding-bottom: 0; }
-@media (max-width: 650px) {
-  .wa-float { right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); width: 48px; height: 48px; }
-  .wa-float svg { width: 24px; height: 24px; }
-}
-@media (prefers-reduced-motion: reduce) { .wa-float { transition: none; } .wa-float:hover { transform: none; } }
 /* On phones the booking buttons span the full width; keep their right end clear of the floating button. */
 @media (max-width: 680px) {
   .book { width: calc(100% - 60px); }

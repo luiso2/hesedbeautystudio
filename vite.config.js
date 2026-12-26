@@ -1,3 +1,4 @@
+import { withWhatsApp } from "./scripts/whatsapp-float.mjs";
 import { resolve } from "node:path";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig } from "vite";
@@ -18,7 +19,8 @@ export default defineConfig({
           const absolute = resolve(import.meta.dirname, file);
           return filename === absolute || path === absolute;
         });
-        if (!page || page === pages.review) return;
+        if (!page) return;
+        if (page === pages.review) return withWhatsApp(html, "es");
         return renderStudioPage(html, page.startsWith("en/") ? "en" : "es",
           page === pages.booking || page === pages.englishBooking);
       },

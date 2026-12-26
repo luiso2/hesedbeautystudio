@@ -469,11 +469,6 @@ export function initWoodTherapyScroll(chapter) {
     }
   }, { rootMargin: "250px 0px" });
   observer.observe(chapter);
-  // Keep the floating contact link out of the film, including the two seams.
-  const filmVisibility = new IntersectionObserver(([entry]) => {
-    chapter.classList.toggle("in-view", entry.isIntersecting);
-  }, { rootMargin: "0px 0px -100px" });
-  filmVisibility.observe(chapter);
   addEventListener("scroll", schedule, { passive: true });
   addEventListener("resize", measure, { passive: true });
   addEventListener("pageshow", () => { measure(); trackPresentedFrame(); });

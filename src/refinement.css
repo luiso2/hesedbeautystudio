@@ -302,7 +302,6 @@ body { background: var(--paper); }
 .footer__bottom { margin-top: 44px; }
 .footer__powered { padding-block: 20px 30px; }
 .footer__powered strong { font-size: 15px; }
-.wa-float { width: 46px; height: 46px; box-shadow: 0 3px 14px #17130f12; }
 .media-toggle {
   position: absolute; z-index: 4; left: 16px; bottom: 16px; display: flex; align-items: center; gap: 9px;
   min-height: 40px; padding: 10px 15px; border: 1px solid #ffffff60; border-radius: 999px;
@@ -433,7 +432,6 @@ body { background: var(--paper); }
   .services .section-head .text-link { font-size: 11px; }
   .services__note { font-size: 11px; }
   .book .eyebrow { color: #71501d; }
-  .wa-float { width: 44px; height: 44px; right: 16px; bottom: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .booking-step:not([hidden]) { animation: none; }
@@ -659,42 +657,7 @@ html:has(.holiday-offer[open]) { overflow: hidden; }
   to { transform: scaleX(1); }
 }
 
-/* Floating WhatsApp button: luxury ink circle with a fine gold ring, on every public page. */
-.wa-float {
-  position: fixed;
-  right: max(22px, env(safe-area-inset-right));
-  bottom: max(22px, env(safe-area-inset-bottom));
-  z-index: 70;
-  width: 54px;
-  height: 54px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: #17130f;
-  color: #f7efe4;
-  border: 1px solid #c5aa83;
-  box-shadow: 0 10px 28px #17130f33, 0 0 0 4px #c5aa8326;
-  transition: transform .22s ease, background-color .22s ease, color .22s ease, box-shadow .22s ease;
-}
-.wa-float svg { width: 26px; height: 26px; }
-.wa-float:hover { background: #85601f; color: #fffbf5; transform: translateY(-2px); box-shadow: 0 14px 32px #17130f3d, 0 0 0 5px #c5aa8333; }
-.wa-float:active { transform: translateY(0) scale(.97); }
-.wa-float:focus-visible { outline: 2px solid #85601f; outline-offset: 4px; }
-/* Keep the booking form's controls and the service picker reachable. */
-.booking-page { padding-bottom: 72px; }
-body:has(.service-picker[open]) .wa-float { opacity: 0; visibility: hidden; pointer-events: none; }
-@media (max-width: 1150px) {
-  .wa-float { right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); width: 50px; height: 50px; }
-  .wa-float svg { width: 24px; height: 24px; }
-}
-@media (max-width: 650px) {
-  .wa-float { width: 48px; height: 48px; }
-  .booking-page { padding-bottom: 64px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .wa-float { transition: none; }
-  .wa-float:hover, .wa-float:active { transform: none; }
-}
+.booking-page { padding-bottom: max(84px, calc(72px + env(safe-area-inset-bottom))); }
 /* On phones the booking buttons span the full card width; keep their right end clear of the floating button. */
 @media (max-width: 900px) {
   .booking-page .booking-next,

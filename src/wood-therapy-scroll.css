@@ -42,11 +42,6 @@
 .wood-journey .skip-link:focus { position: absolute; top: 12px; left: 12px; }
 .wood-journey.still { height: auto; }
 body.menu-open .wood-journey { z-index: auto; }
-body:not(.menu-open) .wa-float { z-index: 102; }
-body:has(.wood-journey.in-view) .wa-float:not(:focus) { opacity: 0; visibility: hidden; }
-@media (prefers-reduced-motion: no-preference) {
-  .wa-float { transition: opacity .18s ease, transform .18s ease; }
-}
 @media (max-width: 650px) {
   .wood-journey { scroll-margin-top: -92px; }
 }

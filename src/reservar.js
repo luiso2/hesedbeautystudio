@@ -348,6 +348,7 @@ function setLang(next, save = false) {
     button.classList.toggle("is-active", selected);
     button.setAttribute("aria-pressed", String(selected));
   });
+  $(".wa-float").setAttribute("aria-label", tr("chatName"));
   $(".booking-progress").setAttribute("aria-label",
     lang === "en" ? "Booking steps" : "Pasos de la reserva");
   $("#booking-categories").setAttribute("aria-label",

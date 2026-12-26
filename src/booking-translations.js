@@ -1,5 +1,6 @@
 export const translations = {
   es: {
+    chatLabel: "Reservar aquí", chatName: "Reservar aquí por WhatsApp",
     pageTitle: "Reservar una cita en West Miami | María Hesed",
     skip: "Saltar a la reserva", close: "Cerrar", eyebrow: "MARÍA HESED · RESERVAS",
     title: "Reserva tu momento.", intro: "Elige tu tratamiento, consulta el precio y dinos cuándo prefieres venir. María confirmará tu cita personalmente.",
@@ -36,6 +37,7 @@ export const translations = {
     serverError: "No pudimos guardar tu solicitud. Inténtalo de nuevo o escríbenos por WhatsApp.",
   },
   en: {
+    chatLabel: "Book here", chatName: "Book here via WhatsApp",
     pageTitle: "Book an appointment in West Miami | María Hesed",
     skip: "Skip to booking", close: "Close", eyebrow: "MARÍA HESED · BOOKINGS",
     title: "Book your moment.", intro: "Choose your treatment, see its price and tell us when you would like to visit. María will confirm your appointment personally.",
