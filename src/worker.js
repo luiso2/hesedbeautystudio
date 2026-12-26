@@ -1,6 +1,10 @@
 import { validEmail } from "./booking-email.js";
 import { bookingDetails } from "./booking-details.js";
 import { scheduleMail, flushBookingMail } from "./booking-mail.js";
+import { handleWhatsAppWebhook } from "./whatsapp-bot.js";
+import { sendDueReminders } from "./whatsapp-reminders.js";
+import { scheduleMariaNotification } from "./maria-notify.js";
+import { flushWhatsAppOutbox, scheduleWhatsApp } from "./whatsapp-outbox.js";
 import { dispatchFollowups } from "./loyalty-followups.js";
 import { loyaltyRoute, flushLoyalty } from "./loyalty.js";
 import { catalogOffer, usdPrice } from './promotion.js';
@@ -191,6 +195,7 @@ async function createBooking(request, env, ctx) {
     JSON.stringify(items), totals.depositCents, totals.paymentTotalCents, JSON.stringify(acceptedTerms),
   ).run();
   scheduleMail(ctx, env, id);
+  scheduleWhatsApp(ctx, env, id);
   payment.url.searchParams.set("ref", id);
   // This is a preference, not an occupied calendar slot.
   payment.url.searchParams.set("request", "1");
@@ -247,6 +252,13 @@ async function merktopWebhook(request, env, ctx) {
   if (paid) {
     const expectedTotal = booking.payment_total_cents ?? (booking.price_cents == null || booking.price_from ? 4000 : booking.price_cents);
     if (amount !== booking.deposit_cents || data.amount_total !== expectedTotal) return mismatch();
+    // Capture the payer email collected by Merktop Payments checkout BEFORE the paid
+    // transition, so the confirmation email is queued only once payment is confirmed.
+    if (validEmail(data.customer_email)) {
+      await db.prepare(
+        "UPDATE booking_requests SET customer_email=? WHERE id=? AND COALESCE(TRIM(customer_email),'')='' AND payment_status IN ('awaiting_payment','not_started')",
+      ).bind(data.customer_email.trim(), data.ref).run();
+    }
     // The D1 trigger queues mail only on the first successful transition.
     await db.prepare(
       `UPDATE booking_requests SET payment_status='paid', merktop_deposit_id=?,
@@ -255,6 +267,11 @@ async function merktopWebhook(request, env, ctx) {
        AND (merktop_deposit_id IS NULL OR merktop_deposit_id=?)
        AND (payment_event_at IS NULL OR payment_event_at<=?)`,
     ).bind(data.deposit_id, event.created, data.ref, data.link_id, data.deposit_id, event.created).run();
+    try {
+      await db.prepare(
+        "UPDATE wa_conversations SET state = 'booked', updated_at = unixepoch() WHERE booking_id = ?",
+      ).bind(data.ref).run();
+    } catch { /* table absent in pre-0009 schemas */ }
   } else {
     // A later event may be delivered before the original deposit. Ask Merktop to retry.
     if (!booking.merktop_deposit_id) return json({ error: "waiting_for_deposit" }, 503);
@@ -271,6 +288,31 @@ async function merktopWebhook(request, env, ctx) {
     }
   }
   scheduleMail(ctx, env, data.ref);
+  scheduleWhatsApp(ctx, env, data.ref);
+  if (paid) {
+    try {
+      const wa = await db.prepare("SELECT phone FROM wa_conversations WHERE booking_id = ?").bind(data.ref).first();
+      if (wa) {
+        const b = await db.prepare("SELECT customer_name, customer_phone, customer_email, service_name, option_name, requested_date, requested_time, payment_total_cents, payment_status FROM booking_requests WHERE id = ?").bind(data.ref).first();
+        if (b?.payment_status === "paid") {
+          scheduleMariaNotification(ctx, env, {
+            type: "paid",
+            bookingId: data.ref,
+            phone: b.customer_phone,
+            name: b.customer_name,
+            service: [b.service_name, b.option_name].filter(Boolean).join(" "),
+            date: b.requested_date,
+            time: b.requested_time,
+            email: b.customer_email,
+            totalCents: b.payment_total_cents,
+            emailAlreadySent: true,
+          });
+        }
+      }
+    } catch (err) {
+      console.error(JSON.stringify({ event: "maria_paid_notify_failed", message: String(err?.message || err).slice(0, 160) }));
+    }
+  }
   return json({ ok: true });
 }
 
@@ -311,6 +353,7 @@ async function adminBookings(request, env, url, ctx) {
       ).bind(body.status, match[1]).run();
       if (!result.meta.changes) return json({ error: "not_found" }, 404);
       scheduleMail(ctx, env, match[1]);
+      scheduleWhatsApp(ctx, env, match[1]);
       return json({ id: match[1], status: body.status });
     } catch (error) {
       if (String(error).includes("UNIQUE constraint failed"))
@@ -322,7 +365,7 @@ async function adminBookings(request, env, url, ctx) {
 }
 
 export default {
-  async scheduled(_event, env) { await Promise.all([flushBookingMail(env), flushLoyalty(env), dispatchFollowups(env)]); },
+  async scheduled(_event, env) { await Promise.all([flushBookingMail(env), flushWhatsAppOutbox(env), flushLoyalty(env), dispatchFollowups(env), sendDueReminders(env)]); },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.hostname === "www.mariahesed.com" || (url.hostname === "mariahesed.com" && url.protocol === "http:")) {
@@ -357,6 +400,8 @@ export default {
         return await createBooking(request, env, ctx);
       if (url.pathname === "/api/merktop/webhook" && request.method === "POST")
         return await merktopWebhook(request, env, ctx);
+      if (url.pathname === "/api/whatsapp/webhook" && (request.method === "GET" || request.method === "POST"))
+        return await handleWhatsAppWebhook(request, env, ctx);
       if (url.pathname.startsWith("/api/admin/bookings"))
         return await adminBookings(request, env, url, ctx);
       return json({ error: "not_found" }, 404);

@@ -457,7 +457,7 @@ $("#booking-wizard").addEventListener("submit", async (event) => {
       `${tr("preferred")}: ${payload.date} ${payload.time} (Miami)`,
       `${tr("reference")}: ${result.id}`,
     ].join("\n");
-    $("#booking-whatsapp").href = `https://wa.me/17867095791?text=${encodeURIComponent(message)}`;
+    $("#booking-whatsapp").href = `https://wa.me/13048505513?text=${encodeURIComponent(message)}`;
     success.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
     success.focus({ preventScroll: true });
   } catch (error) {
