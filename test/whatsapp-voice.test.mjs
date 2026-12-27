@@ -138,7 +138,7 @@ test("voice note starts typing before authenticated media requests and reaches b
   assert.equal(f.history().length, 2);
   assert.equal(f.replies.length, 1);
   assert.equal(f.replies[0].to, phone);
-  assert.match(f.replies[0].text.body, /nombre/i);
+  assert.match(f.replies[0].interactive.body.text, /servicio.*horario.*depósito/i);
 });
 
 test("ordinary audio uses the byte array model if turbo throws", async () => {
@@ -164,7 +164,7 @@ test("text still reaches booking without media or speech calls", async () => {
 
 function assertFallback(f) {
   assert.deepEqual(f.replies.map((p) => [p.to, p.type, p.text?.body]), [[phone, "text", VOICE_FALLBACK_TEXT]]);
-  assert.deepEqual(f.history(), []);
+  assert.deepEqual(f.history(), [{ role: "user", content: "[audio]" }, { role: "assistant", content: VOICE_FALLBACK_TEXT }]);
 }
 
 const failed = () => new Response(null, { status: 500 });
@@ -188,7 +188,7 @@ for (const [name, options, expectedGets, expectedCalls = 0] of [
   ["both models fail", { run: () => { throw new Error("failure"); } }, 2, 2],
   ["missing AI", { missingAI: true }, 2],
 ]) {
-  test("one bilingual fallback for " + name, async () => {
+  test("one clarification for " + name, async () => {
     const f = fixture(options);
     if (options.missingAI) delete f.env.AI;
     await f.deliver(options.message);
@@ -240,8 +240,8 @@ test("multi-chunk base64 matches the original and transcript length is bounded",
   assert.equal(text.length, 2000);
 });
 
-test("fallback copy is bilingual and has no payment brand or dashes", () => {
-  assert.match(VOICE_FALLBACK_TEXT, /Disculpe.*\n\nSorry/);
+test("fallback asks for clarification without a payment brand or dashes", () => {
+  assert.match(VOICE_FALLBACK_TEXT, /¿Me repites.*escribes/);
   assert.doesNotMatch(VOICE_FALLBACK_TEXT, /merktop|\p{Dash}/iu);
 });
 
@@ -298,4 +298,23 @@ test("typing errors cannot leak authorization or prevent a voice fallback", asyn
     { event: "wa_typing_indicator_failed", reason: "network" },
     { event: "wa_voice_failed", reason: "media_failed" },
   ]);
+});
+
+test("unclear audio asks for clarification without repeating or losing the topic", async () => {
+  const transcripts = ["¿Cuánto cuesta el diseño de cejas?", "eh...", "x", "¿Y el depósito?"];
+  const f = fixture({ run: () => ({ text: transcripts.shift() }) });
+  for (let n = 0; n < 4; n++) await f.deliver({ id: "audio." + n });
+  assert.match(f.replies[0].interactive.body.text, /29\.75/);
+  assert.match(f.replies[1].text.body, /repites/);
+  assert.match(f.replies[2].text.body, /pocas palabras/);
+  assert.match(f.replies[3].text.body, /depósito.*Diseño de Cejas.*29\.75/i);
+  assert.equal(f.calls.length, 4);
+});
+
+test("a short meaningful voice question uses the same history as text", async () => {
+  const f = fixture({ run: () => ({ text: "Price?" }) });
+  await f.deliver({ id: "text", type: "text", text: { body: "How much is Lash Lifting?" } });
+  await f.deliver();
+  assert.match(f.replies[1].interactive.body.text, /Lash Lifting.*51/);
+  assert.equal(f.history().at(-2).content, "Price?");
 });

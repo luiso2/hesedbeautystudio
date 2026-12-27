@@ -171,9 +171,9 @@ export async function sendDueReminders(env, { now = new Date(), send } = {}) {
   return { sent };
 }
 
-async function slotTaken(db, booking, date, time) {
+async function slotTaken(db, booking, date, time, now) {
   const duration = cartDurationMinutes(safeItems(booking.items_json), 60);
-  const avail = await getAvailableSlots(db, date, duration);
+  const avail = await getAvailableSlots(db, date, duration, now);
   return !(avail.open && avail.slots.includes(time));
 }
 
@@ -235,6 +235,7 @@ export async function handleAppointmentManagement(env, ctx, { conv, text, replyI
     payloads.push(slotsListPayload(to, {
       lang,
       slots,
+      rescheduleId: booking.id,
       intro: en ? "Choose the new day and time for your appointment." : "Elige el nuevo día y hora para tu cita.",
     }));
     patch.state = "resched:" + booking.id;
@@ -270,14 +271,20 @@ export async function handleAppointmentManagement(env, ctx, { conv, text, replyI
     patch.state = "booked";
   };
 
-  // New slot chosen while rescheduling
-  if (state.startsWith("resched:") && (id.startsWith("slot:") || id.startsWith("more:"))) {
-    const booking = await bookingById(db, state.slice(8));
+  // Only a row issued for this appointment may move it. Old or browsing rows are inert.
+  const slotAction = id.startsWith("slot:") || id.startsWith("more:");
+  const target = slotAction && id.split(":")[id.startsWith("slot:") ? 4 : 2];
+  if (slotAction && (target || state.startsWith("resched:"))) {
+    if (!target || state !== "resched:" + target) {
+      payloads.push(textMessage(to, en ? "Please use the latest list of times." : "Usa la lista de horarios más reciente, por favor."));
+      return { payloads, patch };
+    }
+    const booking = await bookingById(db, target);
     if (!booking || normalizePhone(booking.customer_phone) !== normalizePhone(to)) return null;
     if (id.startsWith("more:")) {
       const duration = cartDurationMinutes(safeItems(booking.items_json), 60);
       const slots = (await collectOpenSlots(db, duration, now)).filter((s) => !(s.date === booking.requested_date && s.time === booking.requested_time));
-      payloads.push(slotsListPayload(to, { lang, slots, page: Number(id.slice(5)) || 0, intro: en ? "Choose the new day and time for your appointment." : "Elige el nuevo día y hora para tu cita." }));
+      payloads.push(slotsListPayload(to, { lang, slots, rescheduleId: booking.id, page: Number(id.split(":")[1]) || 0, intro: en ? "Choose the new day and time for your appointment." : "Elige el nuevo día y hora para tu cita." }));
       return { payloads, patch };
     }
     const mins = minutesUntilAppointment(booking, now);
@@ -289,7 +296,7 @@ export async function handleAppointmentManagement(env, ctx, { conv, text, replyI
     const parts = id.split(":");
     const date = parts[1];
     const time = (parts[2] || "") + ":" + (parts[3] || "");
-    if (await slotTaken(db, booking, date, time)) {
+    if (await slotTaken(db, booking, date, time, now)) {
       await startReschedule(booking);
       return { payloads, patch };
     }
@@ -359,7 +366,14 @@ export async function handleAppointmentManagement(env, ctx, { conv, text, replyI
     }
   }
 
-  if (!id && (wantsReschedule || wantsCancel)) {
+  const explicitCancel = wantsCancel && (
+    /^(?:por favor,? |please )?(?:cancelar|cancela|cancel)\b/.test(trimmed) ||
+    /\b(?:quiero|necesito|deseo|quisiera|solicito) cancelar\b/.test(trimmed) ||
+    /\b(?:want|need|would like) to cancel\b/.test(trimmed)
+  );
+  const viewAppointment = /\b(?:d[oó]nde (?:veo|puedo ver|consulto) mis? citas?|where (?:can i |do i )?(?:see|view|find) my (?:appointments?|bookings?))\b/.test(trimmed);
+  if (!id && !explicitCancel && /\b(reembols\w*|devoluci[oó]n|devuelven|refund\w*)\b/.test(trimmed)) return null;
+  if (!id && (wantsReschedule || wantsCancel || viewAppointment)) {
     const booking = await findUpcomingBooking(db, to, now);
     if (!booking) {
       payloads.push(textMessage(to, en ? "We could not find an upcoming paid appointment under this number." : "No encontramos una cita próxima pagada con este número."));
@@ -376,7 +390,7 @@ export async function handleAppointmentManagement(env, ctx, { conv, text, replyI
       return { payloads, patch };
     }
     const mins = minutesUntilAppointment(booking, now);
-    if (mins < RESCHEDULE_CUTOFF_MIN) showManageOptions(booking, mins);
+    if (viewAppointment || mins < RESCHEDULE_CUTOFF_MIN) showManageOptions(booking, mins);
     else await startReschedule(booking);
     return { payloads, patch };
   }

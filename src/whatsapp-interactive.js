@@ -1,12 +1,14 @@
 // Tap-driven WhatsApp booking flow for María Hesed: interactive lists, reply buttons,
 // native cta_url payment button, typing indicator and short luxury-concierge copy.
 import catalog from "./booking-catalog.json" with { type: "json" };
+import { cartTotals, STANDARD_DEPOSIT_CENTS } from "./booking-cart.js";
+import { bookingTerms } from "./booking-terms.js";
 import { validEmail } from "./booking-email.js";
 import { usdPrice } from "./promotion.js";
 import {
   cartDurationMinutes,
   getAvailableSlots,
-  getNextOpenDays,
+  loadSchedule,
   miamiNowParts,
 } from "./whatsapp-availability.js";
 import {
@@ -212,6 +214,9 @@ export function buttonsMessage(to, { body, buttons, footer }) {
   return { messaging_product: "whatsapp", recipient_type: "individual", to: normalizePhone(to), type: "interactive", interactive };
 }
 
+// Local metadata survives payload sanitization (object spread) but is never serialized to Meta.
+const PAYMENT_LANGUAGE = Symbol("paymentLanguage");
+
 export function ctaUrlMessage(to, { header, body, footer, displayText, url }) {
   const interactive = {
     type: "cta_url",
@@ -255,11 +260,18 @@ export async function sendWhatsAppPayload(env, payload, send = fetch) {
   try {
     const res = await graphPost(env, payload, send);
     if (!res.ok && payload.type === "interactive") {
-      console.error(JSON.stringify({ event: "wa_interactive_rejected", code: res.code, metaCode: res.metaCode, error: String(res.error || "").slice(0, 160) }));
+      console.error(JSON.stringify({ event: "wa_interactive_rejected", code: res.code, metaCode: res.metaCode, type: payload.interactive?.type }));
       // Graceful fallback: plain text so the client is never left without an answer.
       const body = payload.interactive?.body?.text || "";
+      // Keep signed checkout links behind a native button, even on delivery failure.
       const url = payload.interactive?.action?.parameters?.url;
-      return graphPost(env, textMessage(payload.to, url ? `${body}\n${url}` : body), send);
+      const checkout = payload[PAYMENT_LANGUAGE] || /\/pay\/d\/|\/checkout\b|\/\/payments\.merktop\.com\//i.test(url || "");
+      const retry = url && checkout
+        ? (payload[PAYMENT_LANGUAGE] === "en" || /^pay\b/i.test(payload.interactive.action.parameters.display_text)
+          ? " Reply “pay” to request the payment button again."
+          : " Escribe “pagar” para solicitar el botón de pago otra vez.")
+        : url ? "\n" + url : "";
+      return await graphPost(env, textMessage(payload.to, body + retry), send);
     }
     return res;
   } catch (err) {
@@ -305,28 +317,94 @@ export function extractEmail(text) {
   return m && validEmail(m[0]) ? m[0] : null;
 }
 
-function looksLikeName(text) {
+export function looksLikeName(text) {
   const t = String(text || "").trim();
   if (t.length < 2 || t.length > 80) return false;
   if (/[@\d]/.test(t)) return false;
-  if (MENU_WORDS.test(t)) return false;
+  if (MENU_WORDS.test(t) || findGroupByText(t) || findChoiceByText(t)) return false;
+  if (/\b(que|como|cuando|cuanto|donde|tienen|quiero|precios?|deposito|ubicacion|direccion|cita|servicios?|gracias|si|no|what|can|do|is|how|where|price|deposit|address|thanks|yes)\b/.test(normalized(t))) return false;
   return /^[\p{L}\p{M}\s.'’-]+$/u.test(t) && t.split(/\s+/).length <= 6;
 }
 
-function findChoiceByText(text) {
-  const t = String(text || "").toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
-  if (t.length < 4) return null;
-  let best = null;
-  for (const s of catalog) {
-    const names = [s.name.es, s.name.en].map((n) => String(n || "").toLowerCase().normalize("NFD").replace(/\p{M}/gu, ""));
-    for (const n of names) {
-      if (n.length >= 5 && t.includes(n) && (!best || n.length > best.len)) {
-        const option = s.options?.length ? s.options.find((o) => o.id === s.defaultOptionId) || null : null;
-        best = { service: s, option: s.options?.length && !option ? null : option, hasOptions: Boolean(s.options?.length && !option), len: n.length };
+function normalized(text) {
+  return String(text || "").toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+}
+
+export function asksLocation(text) {
+  const t = normalized(text);
+  return /\b(direccion|ubicacion|ubicad[ao]s?|localizad[ao]s?|location|address|located|zip code|como llegar|directions|como llego)\b/.test(t) ||
+    /\b(donde (?:estan|quedas?|se encuentran|esta el estudio|esta el local)|where (?:are you|is (?:the |your )?(?:studio|salon)))\s*[?!.]*$/.test(t);
+}
+
+function declinesBooking(t) {
+  return /\b(no (?:quiero|deseo|voy a reservar|me agendes|me reserves|gracias|thanks)|no (?:reservar|agendar)|don['’]?t (?:want|book|schedule)|do not (?:want|book|schedule))\b/.test(t);
+}
+
+function findOption(service, text) {
+  if (service.optionType === "duration") {
+    const minutes = text.match(/\b(60|90)\b/)?.[1];
+    return service.options.find(o => o.id === minutes + "-min");
+  }
+  // Prefer "full bikini" over the shorter overlapping "bikini" option.
+  let best;
+  let length = 0;
+  for (const option of service.options || []) {
+    for (const name of Object.values(option.name)) {
+      const label = normalized(name).split(" (")[0];
+      if (label.length > length && text.includes(label)) {
+        best = option;
+        length = label.length;
       }
     }
   }
   return best;
+}
+
+function findChoiceByText(text) {
+  const t = normalized(text);
+  let best = null;
+  for (const service of catalog) {
+    for (const name of Object.values(service.name)) {
+      const n = normalized(name).split(/ \+ | \(| · /)[0];
+      if (n.length < 5 || !t.includes(n) || n.length <= (best?.len || 0)) continue;
+      const option = findOption(service, t);
+      best = { service, option, hasOptions: Boolean(service.options?.length && !option), len: n.length };
+    }
+  }
+  if (!best && /\b(depilacion|cera)\b/.test(t)) {
+    const service = catalog.find(s => s.id === "depilacion-cera");
+    const option = findOption(service, t);
+    if (option) return { service, option, hasOptions: false };
+  }
+  return best;
+}
+
+// Only infer a topic from customer turns. A list of suggestions isn't a selection.
+function recentTopic(history, currentChoice) {
+  // A duration or area may have been specified in a separate follow-up.
+  const followups = [];
+  const withOption = choice => {
+    if (!choice) return {};
+    for (const text of followups) {
+      const option = findOption(choice.service, text);
+      if (option) return { choice: { service: choice.service, option, hasOptions: false } };
+    }
+    return { choice };
+  };
+  for (const { role, content } of history.slice().reverse()) {
+    if (role !== "user" || declinesBooking(normalized(content))) continue;
+    const [kind, serviceId, optionId] = content.split(":");
+    if (kind === "svc" || kind === "opt") return withOption(choiceFromItem({ serviceId, optionId }));
+    if (["slot", "time", "day", "more", "tpage", "pay"].includes(kind)) return withOption(currentChoice);
+    if (kind === "cat" || kind === "page") return { group: serviceId };
+    if (kind === "menu") return {};
+    const choice = findChoiceByText(content);
+    if (choice) return withOption(choice);
+    const group = findGroupByText(content);
+    if (group) return { group };
+    followups.push(normalized(content));
+  }
+  return withOption(currentChoice);
 }
 
 function findGroupByText(text) {
@@ -351,7 +429,7 @@ function choiceFromItem(item) {
   const service = catalog.find((s) => s.id === item?.serviceId);
   if (!service) return null;
   const option = item?.optionId ? service.options?.find((o) => o.id === item.optionId) || null : null;
-  return { service, option, hasOptions: false };
+  return { service, option, hasOptions: Boolean(service.options?.length && !option) };
 }
 
 export function categoryListPayload(to, { lang, name, tier, intro }) {
@@ -375,7 +453,7 @@ export function categoryListPayload(to, { lang, name, tier, intro }) {
   });
 }
 
-export function servicesListPayload(to, { lang, groupId, tier, page = 0 }) {
+export function servicesListPayload(to, { lang, groupId, tier, page = 0, intro }) {
   const en = lang === "en";
   const group = GROUPS.find((g) => g.id === groupId) || GROUPS[0];
   const choices = choicesInGroup(group.id);
@@ -400,13 +478,13 @@ export function servicesListPayload(to, { lang, groupId, tier, page = 0 }) {
     });
   }
   return listMessage(to, {
-    body: en ? `These are our ${group.en} treatments.` : `Estos son nuestros tratamientos de ${group.es}.`,
+    body: intro || (en ? `These are our ${group.en} treatments.` : `Estos son nuestros tratamientos de ${group.es}.`),
     button: en ? "Choose service" : "Elegir servicio",
     sections: [{ title: en ? group.en : group.es, rows }],
   });
 }
 
-export function optionsListPayload(to, { lang, service, tier }) {
+export function optionsListPayload(to, { lang, service, tier, showPrices = false }) {
   const en = lang === "en";
   const rows = service.options.map((o) => {
     const c = { service, option: o };
@@ -417,7 +495,9 @@ export function optionsListPayload(to, { lang, service, tier }) {
     };
   });
   return listMessage(to, {
-    body: en ? "Please choose the duration." : "Elige la duración que prefieras.",
+    body: showPrices
+      ? service.name[lang] + ": " + service.options.map(o => o.name[lang] + " " + priceLabel({ service, option: o }, tier, lang)).join(" · ")
+      : en ? "Please choose the duration." : "Elige la duración que prefieras.",
     button: en ? "Choose option" : "Elegir opción",
     sections: [{ title: clip(service.name[lang] || service.name.es, 24), rows }],
   });
@@ -475,8 +555,9 @@ export const SLOTS_PER_PAGE = 9;
  * One compact list: sections are days, rows are open slots. One tap sets date AND time.
  * Up to 9 slots per page plus "Ver más horarios" when later slots exist (max 10 rows).
  */
-export function slotsListPayload(to, { lang, slots, page = 0, intro }) {
+export function slotsListPayload(to, { lang, slots, page = 0, intro, rescheduleId }) {
   const en = lang === "en";
+  const suffix = rescheduleId ? ":" + rescheduleId : "";
   const pages = Math.max(1, Math.ceil(slots.length / SLOTS_PER_PAGE));
   const p = Math.min(Math.max(0, page), pages - 1);
   const slice = slots.slice(p * SLOTS_PER_PAGE, p * SLOTS_PER_PAGE + SLOTS_PER_PAGE);
@@ -489,14 +570,14 @@ export function slotsListPayload(to, { lang, slots, page = 0, intro }) {
       sections.push(section);
     }
     section.rows.push({
-      id: "slot:" + slot.date + ":" + slot.time,
+      id: "slot:" + slot.date + ":" + slot.time + suffix,
       title: formatTimeLabel(slot.time),
       description: title + " · " + formatTimeLabel(slot.time),
     });
   }
   if (pages > 1) {
     const next = (p + 1) % pages;
-    const more = { id: "more:" + next, title: en ? "More times" : "Ver más horarios", description: en ? "Page " + (next + 1) + " of " + pages : "Página " + (next + 1) + " de " + pages };
+    const more = { id: "more:" + next + suffix, title: en ? "More times" : "Ver más horarios", description: en ? "Page " + (next + 1) + " of " + pages : "Página " + (next + 1) + " de " + pages };
     if (sections.length) sections[sections.length - 1].rows.push(more);
     else sections.push({ rows: [more] });
   }
@@ -538,7 +619,7 @@ export function paymentPayload(to, { lang, name, serviceLabel, date, time, depos
     body = `${first ? first + ", tu" : "Tu"} cita para ${serviceLabel} el ${when} está lista. Depósito: ${deposit}${total ? ` (total ${estimated ? "desde " : ""}${total} con ${tier}% dto)` : ""}.`;
   }
   const display = clip(en ? `Pay deposit ${deposit}` : `Pagar depósito ${deposit}`, LIMITS.ctaDisplayText);
-  return ctaUrlMessage(to, {
+  const payload = ctaUrlMessage(to, {
     header: en ? "Confirm your booking" : "Confirma tu reserva",
     body,
     footer: en
@@ -547,6 +628,8 @@ export function paymentPayload(to, { lang, name, serviceLabel, date, time, depos
     displayText: display.length <= LIMITS.ctaDisplayText ? display : (en ? "Pay deposit" : "Pagar depósito"),
     url,
   });
+  payload[PAYMENT_LANGUAGE] = lang;
+  return payload;
 }
 
 export function consultPayload(to, { lang, serviceLabel }) {
@@ -602,12 +685,13 @@ export function parseRequestedMoment(text, now = new Date()) {
     let h = Number(tm[1]);
     const m = Number(tm[2] || 0);
     const ap = (tm[3] || "").replace(/\./g, "");
+    if (m > 59 || (ap && (h < 1 || h > 12))) return null;
     if (ap === "pm" && h < 12) h += 12;
     if (ap === "am" && h === 12) h = 0;
     if (!ap && h >= 1 && h <= 7) h += 12;
     if (h >= 0 && h <= 23) time = String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0");
   }
-  const availabilityQuestion = /disponib|horario|agenda|available|availability|schedule|qu[eé] d[ií]as|what days/.test(t);
+  const availabilityQuestion = /disponib|horario|\bagenda\b|available|availability|schedule|qu[eé] d[ií]as|what days|openings?|huecos?|hay (?:citas?|espacio)/.test(t);
   if (!date && !time && !availabilityQuestion) return null;
   return { date, time, availabilityQuestion };
 }
@@ -619,7 +703,7 @@ export function parseRequestedMoment(text, now = new Date()) {
  */
 export async function runInteractiveFlow(env, input) {
   const {
-    conv, text, replyId, lang, profileName, now, items, tier, hesitated, isPaid,
+    conv, text, replyId, lang, profileName, now, tier, hesitated, isPaid,
     createPayment, // async ({ items, date, time, name, email, tier }) => ({ bookingId, paymentUrl, totals })
   } = input;
   const db = env.BOOKINGS_DB;
@@ -633,9 +717,11 @@ export async function runInteractiveFlow(env, input) {
 
   const payloads = [];
   const patch = {};
+  let items = input.items;
   const currentChoice = items.length ? choiceFromItem(items[0]) : null;
-  const label = currentChoice ? choiceName(currentChoice, lang) : "";
-  const duration = cartDurationMinutes(items, 60);
+  const history = input.history || [];
+  const previous = history.findLast(m => m.role === "assistant")?.content || "";
+  const duration = () => cartDurationMinutes(items, 60);
 
   const showCategories = (intro) => payloads.push(categoryListPayload(to, { lang, name: patch.customer_name ?? name, tier: patch.discount_tier ?? tier, intro }));
 
@@ -658,7 +744,7 @@ export async function runInteractiveFlow(env, input) {
         ? ["One moment, let me check the available schedule.", "Sure, let me look at the openings for you."]
         : ["Dame un segundo, déjame revisar la agenda disponible.", "Claro, déjame ver los horarios que tenemos disponibles."];
       const idx = Math.abs(Number(String(to).slice(-2)) || 0) % beats.length;
-      payloads.push(textMessage(to, beats[idx]));
+      payloads.push(textMessage(to, previous.includes(beats[idx]) ? beats[1 - idx] : beats[idx]));
       payloads.push({ type: "typing_pause", messageId: input.messageId || null });
     }
     payloads.push(slotsListPayload(to, {
@@ -669,11 +755,11 @@ export async function runInteractiveFlow(env, input) {
         ? "Choose your day and time" + (serviceLabel ? " for " + serviceLabel : "") + "."
         : "Elige tu día y hora" + (serviceLabel ? " para " + serviceLabel : "") + ".",
     }));
-    patch.state = String(state).startsWith("resched:") ? state : "flow_slots";
+    patch.state = "flow_slots";
   };
 
   const showTimes = async (date, page = 0) => {
-    const avail = await getAvailableSlots(db, date, duration, now);
+    const avail = await getAvailableSlots(db, date, duration(), now);
     if (!avail.open || !avail.slots.length) {
       await showDays(items);
       return;
@@ -748,6 +834,178 @@ export async function runInteractiveFlow(env, input) {
     await showDays([item]);
   };
 
+  // Answer side questions before a guided step can consume the text as a name or slot.
+  const t = normalized(trimmed);
+  const mentioned = findChoiceByText(t);
+  const group = findGroupByText(t);
+  const topic = mentioned || group ? { choice: mentioned, group } : recentTopic(history, currentChoice);
+  const option = topic.choice && findOption(topic.choice.service, t);
+  const choice = option ? { service: topic.choice.service, option, hasOptions: false } : topic.choice;
+  const moment = !id && parseRequestedMoment(trimmed, now);
+  const inquiry = moment && (moment.availabilityQuestion || /[¿?]/.test(trimmed) || /\b(can i|could i|tienen|hay|puedo)\b/.test(t));
+  const sameChoice = choice && choice.service.id === currentChoice?.service.id && choice.option?.id === currentChoice?.option?.id;
+  if (moment?.time && !moment.date && state === "flow_time" && sameChoice) moment.date = conv.preferred_date;
+  const booking = /\b(reservar|agendar|sacar cita|reserv[oa]|book|booking|make an appointment|quiero (?:una )?cita|need an appointment)\b/.test(t) || /^(?:una )?cita[.?]?$/.test(t);
+  const price = /\b(precios?|costos?|cuanto (?:me )?(?:cuesta|vale|sale|es|cobran)|cuestan?|valor|prices?|costs?|how much|rates?)\b/.test(t)
+    || /^(?:¿?y )?¿?cuanto\??$/.test(t)
+    || (Boolean(option) && /US\$/.test(previous) && !booking && !moment)
+    || (Boolean(option || mentioned || group) && !moment && !booking && /^(?:¿?y |and )/.test(t) && /US\$|precios?|prices?/i.test(previous));
+  const payment = Boolean(input.pendingBooking && conv.payment_url);
+  const answer = (body, buttons = []) => {
+    payloads.push(buttons.length ? buttonsMessage(to, { body, buttons }) : textMessage(to, body));
+    return { payloads, patch };
+  };
+  const viewTimes = (choice) => ({
+    id: "svc:" + choice.service.id + (choice.option ? ":" + choice.option.id : ""),
+    title: en ? "View times" : "Ver horarios",
+  });
+  const payButton = { id: "pay:resend", title: en ? "View payment" : "Ver pago" };
+  if (!id && declinesBooking(t)) {
+    return answer(en ? "Understood. I haven't made any changes." : "Entendido. No he hecho ningún cambio.");
+  }
+  if (!id) {
+    if (/\b(reembols\w*|devolucion|devuelven|cancelacion|refund\w*|cancellation)\b/.test(t)) {
+      const policy = bookingTerms[lang].refund;
+      return answer(previous !== policy ? policy : en
+        ? "For a change of mind, send María your name or booking reference on WhatsApp within 24 hours of payment. After that, the payment is nonrefundable."
+        : "Por cambio de opinión, envía a María tu nombre o referencia por WhatsApp dentro de las 24 horas siguientes al pago. Después, el pago no es reembolsable.");
+    }
+    if (/\b(horarios? de (?:atencion|apertura|cierre|trabajo)|a que hora (?:abren|cierran)|cuando (?:abren|cierran)|que horarios? tienen|en que horario atienden|horas de atencion|hours|when (?:are you|do you) open|are you open|what time do you (?:open|close))\b/.test(t) ||
+        (!mentioned && !group && !moment?.date && /^(?:¿?y )?¿?(?:(?:cual es |cuales son )?(?:el |los |su |sus |tu |tus )?)?horarios?\??$/.test(t))) {
+      const schedule = await loadSchedule(db);
+      if (moment?.date) {
+        const day = formatDayLabel(moment.date, lang);
+        const entry = schedule.days[new Date(moment.date + "T12:00:00Z").getUTCDay()];
+        if (!entry?.open || !entry.close || schedule.closures?.includes(moment.date)) {
+          return answer(en ? "We are closed on " + day + "." : "El " + day + " estamos cerradas.");
+        }
+        return answer(day + ": " + formatTimeLabel(entry.open) + (en ? " to " : " a ") + formatTimeLabel(entry.close));
+      }
+      const hours = new Map();
+      for (const day of [1, 2, 3, 4, 5, 6, 0]) {
+        const entry = schedule.days[day];
+        if (!entry?.open || !entry?.close) continue;
+        const range = formatTimeLabel(entry.open) + (en ? " to " : " a ") + formatTimeLabel(entry.close);
+        if (!hours.has(range)) hours.set(range, []);
+        hours.get(range).push(WEEKDAYS[lang][day]);
+      }
+      const lines = [...hours].map(([range, days]) => days.join(", ") + ": " + range);
+      const body = lines.join("\n") || (en ? "No opening hours are listed." : "No hay horarios publicados.");
+      return answer(previous === body ? (en ? "Miami time\n" : "Hora de Miami\n") + body : body);
+    }
+    if (asksLocation(t)) {
+      const area = "West Miami, FL 33144";
+      if (isPaid && input.paidAddress) {
+        const prefix = previous.startsWith(en ? "Studio address" : "Dirección del estudio")
+          ? (en ? "We'll see you at " : "Te esperamos en ")
+          : (en ? "Studio address: " : "Dirección del estudio: ");
+        return { ...answer(prefix + input.paidAddress), addressReply: true };
+      }
+      const body = isPaid
+        ? (en ? `We're in ${area}. Contact María for directions.` : `Estamos en ${area}. María te puede indicar cómo llegar.`)
+        : en
+          ? `We're in ${area}. We'll send the exact address once the deposit is paid.`
+          : `Estamos en ${area}. Te enviamos la dirección exacta al recibir el depósito.`;
+      return answer(previous === body ? area : body);
+    }
+  }
+  if (!id && (!hesitated || isPaid)) {
+    if (payment && /^(pay|pagar)[.!]?$/.test(t) && items.length && conv.preferred_date && conv.preferred_time && name) {
+      await sendPayment(items, conv.preferred_date, conv.preferred_time, name, null, tier);
+      return { payloads, patch };
+    }
+    if (/\b(depositos?|anticipos?|adelanto|abono|sena|deposits?|down payment|pagar|pago|pay)\b/.test(t)) {
+      let matchesPending = false;
+      const standard = usdPrice(STANDARD_DEPOSIT_CENTS / 100);
+      let body = en
+        ? `The deposit is ${standard} per service. If the service costs less, you pay its full price when booking.`
+        : `El depósito es de ${standard} por servicio. Si cuesta menos, pagas el precio completo al reservar.`;
+      if (choice && !choice.hasOptions) {
+        const cart = sameChoice && !mentioned && !option ? items : [itemFor(choice)];
+        const resolved = resolveCartWithDiscount(cart, tier);
+        if (!resolved.some(isConsultOnlyItem)) {
+          const { depositCents } = cartTotals(resolved);
+          const amount = usdPrice(depositCents / 100);
+          const pending = input.pendingBooking;
+          matchesPending = sameChoice && pending?.service_id === choice.service.id &&
+            (pending.option_id || null) === (choice.option?.id || null) && pending.deposit_cents === depositCents;
+          const label = cart.length === 1 ? choiceName(choice, lang) : en ? "your booking" : "tu reserva";
+          body = en ? `The deposit for ${label} is ${amount}.` : `El depósito para ${label} es de ${amount}.`;
+          if (cart.length === 1 && /\b(precio|price|cuesta|cost)\b/.test(t)) {
+            body += " Total: " + priceLabel(choice, tier, lang) + ".";
+          }
+        }
+      }
+      if (body === previous && choice && !choice.hasOptions) {
+        body = (en ? "To confirm your appointment, " : "Para confirmar tu cita, ") + body[0].toLowerCase() + body.slice(1);
+      } else if (body === previous) body = en
+        ? `To confirm, pay up to ${standard} per service, capped at its price.`
+        : `Para confirmar, abonas hasta ${standard} por servicio, sin superar su precio.`;
+      return answer(body, payment && matchesPending ? [payButton] : []);
+    }
+    const asksService = /\b(tienen|ofrecen|hacen|ofrece|offer|have|do you do)\b/.test(t);
+    if ((price || (asksService && mentioned && !moment && !booking)) && choice && !choice.hasOptions) {
+      const label = choiceName(choice, lang);
+      if (choicePrice(choice, tier) == null) return { payloads: [consultPayload(to, { lang, serviceLabel: label })], patch };
+      const amount = priceLabel(choice, tier, lang);
+      const body = price
+        ? (en ? `${label}: ${amount} with ${tier}% off.` : `${label}: ${amount} con el ${tier}% de descuento.`)
+        : (en ? `Yes, we offer ${label} for ${amount}.` : `Sí, ofrecemos ${label} por ${amount}.`);
+      return answer(previous === body ? `${label}: ${amount}.` : body, [viewTimes(choice)]);
+    }
+    if ((price || booking || moment || asksService) && choice?.hasOptions) {
+      return { payloads: [choice.service.optionType === "duration"
+        ? optionsListPayload(to, { lang, service: choice.service, tier, showPrices: price })
+        : servicesListPayload(to, { lang, groupId: groupOfService(choice.service), tier })], patch };
+    }
+    if (booking && payment && !mentioned && !price && !moment?.date) return answer(en ? "Your booking is awaiting the deposit." : "Falta el depósito para confirmar tu reserva.", [payButton]);
+    if (price || (booking && !choice && !moment?.date) || /\b(servicios|tratamientos|services|treatments)\b/.test(t)) {
+      let intro = price
+        ? (en ? `Prices include ${tier}% off. Select a treatment to see its price.` : `Los precios incluyen el ${tier}% de descuento. Elige un tratamiento para ver su precio.`)
+        : booking
+          ? (en ? "Choose a service and time, then pay the deposit to confirm." : "Elige un servicio y horario. El depósito confirma tu cita.")
+          : (en ? "We offer facials, massages, body treatments, fibroblast, brows, lashes and waxing." : "Ofrecemos faciales, masajes, tratamientos corporales, fibroblast, cejas, pestañas y depilación.");
+      if (intro === previous) intro = en ? "Select a category below to explore the available options." : "Puedes ver las opciones de cada categoría en la lista.";
+      if (topic.group && (price || booking || group)) payloads.push(servicesListPayload(to, { lang, groupId: topic.group, tier, intro: price || booking ? intro : undefined }));
+      else showCategories(intro);
+      return { payloads, patch };
+    }
+    // Preview a different treatment with its own duration. Only a service tap changes the cart.
+    if (moment && choice && !sameChoice && (payment || (currentChoice && inquiry))) {
+      const label = choiceName(choice, lang);
+      if (choicePrice(choice, tier) == null) return { payloads: [consultPayload(to, { lang, serviceLabel: label })], patch };
+      if (!moment.date) return answer(label, [viewTimes(choice)]);
+      const avail = await getAvailableSlots(db, moment.date, cartDurationMinutes([itemFor(choice)], 60), now);
+      const slots = moment.time ? avail.slots.filter(time => time === moment.time) : avail.slots;
+      const times = slots.length ? slots.map(formatTimeLabel).join(", ") : en ? "Unavailable" : "Sin disponibilidad";
+      return answer(label + " · " + formatDayLabel(moment.date, lang) + ": " + times, [viewTimes(choice)]);
+    }
+    if ((booking || moment) && choice && !isPaid && !payment && !sameChoice) {
+      if (!moment?.date || choicePrice(choice, tier) == null) {
+        await selectChoice(choice);
+        return { payloads, patch };
+      }
+      items = [itemFor(choice)];
+      patch.items_json = JSON.stringify(items);
+      patch.preferred_date = patch.preferred_time = null;
+    }
+    if (booking && currentChoice && !moment && !isPaid && !payment) {
+      await showDays(items);
+      return { payloads, patch };
+    }
+    if (moment && !choice && (!items.length || topic.group)) {
+      const question = en ? "Which treatment should I check openings for?" : "¿Para qué tratamiento reviso la disponibilidad?";
+      const intro = previous !== question ? question : en
+        ? "Select a treatment to see times that fit its duration."
+        : "Elige un tratamiento para ver horarios según su duración.";
+      if (topic.group) payloads.push(servicesListPayload(to, { lang, groupId: topic.group, tier, intro }));
+      else showCategories(intro);
+      return { payloads, patch };
+    }
+    if (/[?¿]|^(como|que|puedo|what|how|can)\b/.test(t) && !moment && !booking && !hesitated &&
+        !(asksService && group)) return null;
+  }
+
   // ---- negotiation ladder 15 -> 20 -> 25 -> 30 whenever the client hesitates or stalls
   if (hesitated && !isPaid) {
     const current = normalizeDiscountTier(tier);
@@ -796,39 +1054,54 @@ export async function runInteractiveFlow(env, input) {
   }
 
   // ---- explicit day/time request in free text (e.g. "mañana a las 10am", "domingo")
-  if (!id && items.length && !hesitated) {
-    const req = parseRequestedMoment(trimmed, now);
-    if (req && (req.date || req.time || req.availabilityQuestion)) {
-      if (req.date) {
-        const avail = await getAvailableSlots(db, req.date, duration, now);
-        const dayLabel = formatDayLabel(req.date, lang);
-        if (!avail.open) {
-          payloads.push(textMessage(to, en ? "We are closed on " + dayLabel + ". Here are the nearest available times." : "El " + dayLabel + " estamos cerradas. Estos son los horarios disponibles más cercanos."));
-          await showDays(items);
-          return { payloads, patch };
-        }
-        if (req.time && !avail.slots.includes(req.time)) {
-          payloads.push(textMessage(to, en
-            ? formatTimeLabel(req.time) + " on " + dayLabel + " is not available. Here are the nearest available times."
-            : "Las " + formatTimeLabel(req.time) + " del " + dayLabel + " no están disponibles. Estos son los horarios disponibles más cercanos."));
-          await showDays(items);
-          return { payloads, patch };
-        }
-        if (req.time && avail.slots.includes(req.time)) {
-          patch.preferred_date = req.date;
-          patch.preferred_time = req.time;
-          await askDetailsOrPay(req.date, req.time);
-          return { payloads, patch };
-        }
-        if (!avail.slots.length) {
-          payloads.push(textMessage(to, en ? "There are no openings on " + dayLabel + ". Here are the nearest available times." : "El " + dayLabel + " no quedan horarios disponibles. Estos son los más cercanos."));
-        }
+  if (moment && items.length && !hesitated && !isPaid) {
+    const req = moment;
+    if (req.date) {
+      const avail = await getAvailableSlots(db, req.date, duration(), now);
+      const dayLabel = formatDayLabel(req.date, lang);
+      if (!avail.open) {
+        payloads.push(textMessage(to, en ? "We are closed on " + dayLabel + ". Here are the nearest available times." : "El " + dayLabel + " estamos cerradas. Estos son los horarios disponibles más cercanos."));
         await showDays(items);
         return { payloads, patch };
       }
-      await showDays(items);
+      if (req.time && !avail.slots.includes(req.time)) {
+        payloads.push(textMessage(to, en
+          ? formatTimeLabel(req.time) + " on " + dayLabel + " is not available. Here are the nearest available times."
+          : "Las " + formatTimeLabel(req.time) + " del " + dayLabel + " no están disponibles. Estos son los horarios disponibles más cercanos."));
+        await showDays(items);
+        return { payloads, patch };
+      }
+      if (req.time && !payment && !inquiry) {
+        patch.preferred_date = req.date;
+        patch.preferred_time = req.time;
+        await askDetailsOrPay(req.date, req.time);
+        return { payloads, patch };
+      }
+      if (req.time) {
+        const when = dayLabel + ", " + formatTimeLabel(req.time);
+        const body = en ? `${when} is available.` : `Hay disponibilidad el ${when}.`;
+        const alternate = en ? `You can book ${when}.` : `Puedes reservar el ${when}.`;
+        return answer(previous === body ? alternate : body, [{
+          id: `slot:${req.date}:${req.time}`, title: en ? "Book this time" : "Reservar esta hora",
+        }]);
+      }
+      if (!avail.slots.length) {
+        payloads.push(textMessage(to, en ? "There are no openings on " + dayLabel + ". Here are the nearest available times." : "El " + dayLabel + " no quedan horarios disponibles. Estos son los más cercanos."));
+        await showDays(items);
+      } else if (payment) {
+        // A date inquiry must leave the pending checkout and its original slot intact.
+        const times = avail.slots.map(formatTimeLabel).join(", ");
+        return answer((en ? "Openings on " : "Horarios disponibles el ") + dayLabel + ": " + times);
+      } else {
+        patch.preferred_date = req.date;
+        patch.preferred_time = null;
+        payloads.push(timesListPayload(to, { lang, date: req.date, slots: avail.slots }));
+        patch.state = "flow_time";
+      }
       return { payloads, patch };
     }
+    await showDays(items);
+    return { payloads, patch };
   }
 
   // ---- interactive replies
@@ -881,7 +1154,7 @@ export async function runInteractiveFlow(env, input) {
     const date = parts[1];
     const time = (parts[2] || "") + ":" + (parts[3] || "");
     if (items.length && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date || "") && /^[0-9]{2}:[0-9]{2}$/.test(time)) {
-      const avail = await getAvailableSlots(db, date, duration, now);
+      const avail = await getAvailableSlots(db, date, duration(), now);
       if (!(avail.open && avail.slots.includes(time))) {
         await showDays(items);
         return { payloads, patch };
@@ -910,7 +1183,7 @@ export async function runInteractiveFlow(env, input) {
     const time = id.slice(5);
     const date = conv.preferred_date;
     if (date && items.length) {
-      const avail = await getAvailableSlots(db, date, duration, now);
+      const avail = await getAvailableSlots(db, date, duration(), now);
       if (avail.open && avail.slots.includes(time)) {
         patch.preferred_time = time;
         await askDetailsOrPay(date, time);
@@ -933,7 +1206,7 @@ export async function runInteractiveFlow(env, input) {
   }
 
   // ---- free text
-  if (state === "flow_name" && !id) {
+  if (state === "flow_name" && !id && !mentioned && !group && !option && !MENU_WORDS.test(trimmed)) {
     const em = extractEmail(trimmed);
     if (em) patch.customer_email = em;
     const nameOnly = trimmed.replace(em || "", "").replace(/[,;]/g, " ").trim();
@@ -947,11 +1220,10 @@ export async function runInteractiveFlow(env, input) {
       }
       return { payloads, patch };
     }
-    payloads.push(textMessage(to, en ? "May I have your full name, please?" : "¿Me indicas tu nombre completo, por favor?"));
-    return { payloads, patch };
+    return null;
   }
 
-  if (state === "flow_email" && !id && items.length && conv.preferred_date && conv.preferred_time && name) {
+  if (state === "flow_email" && !id && extractEmail(trimmed) && items.length && conv.preferred_date && conv.preferred_time && name) {
     // Legacy state from the previous flow: email is collected by Merktop checkout.
     await sendPayment(items, conv.preferred_date, conv.preferred_time, name, null, tier);
     return { payloads, patch };
@@ -963,34 +1235,29 @@ export async function runInteractiveFlow(env, input) {
   // Greeting / restart / first contact -> ask name if unknown, else categories
   const isGreeting = MENU_WORDS.test(trimmed);
   if (isGreeting && !id) {
-    if (!name) {
+    if (!name && state !== "flow_name") {
       payloads.push(textMessage(to, en
         ? "Welcome to María Hesed. May I have your name, please?"
         : "Bienvenida a María Hesed. ¿Me indicas tu nombre, por favor?"));
       patch.state = "flow_name";
       return { payloads, patch };
     }
-    showCategories();
+    showCategories(history.length ? (en ? "You can explore the treatments by category." : "Puedes consultar los tratamientos por categoría.") : undefined);
     patch.state = "flow_category";
     return { payloads, patch };
   }
 
   // Free text naming a service or category
   if (!id) {
-    const choice = findChoiceByText(trimmed);
-    if (choice && !hesitated) {
-      if (choice.hasOptions) {
-        await selectChoice(choice);
-        return { payloads, patch };
-      }
-      if (choice.service.options?.length && !choice.option) {
+    if (choice && (mentioned || option) && !hesitated) {
+      if (choice.hasOptions && choice.service.optionType !== "duration") {
         payloads.push(servicesListPayload(to, { lang, groupId: groupOfService(choice.service), tier }));
         return { payloads, patch };
       }
       await selectChoice(choice);
       return { payloads, patch };
     }
-    const g = findGroupByText(trimmed);
+    const g = group;
     if (g && !hesitated) {
       payloads.push(servicesListPayload(to, { lang, groupId: g, tier }));
       patch.state = "flow_service";
@@ -998,35 +1265,6 @@ export async function runInteractiveFlow(env, input) {
     }
   }
 
-  // First contact that is not a greeting and not understood: open with the category list.
-  if (!id && (!conv.history_json || conv.history_json === "[]") && !hesitated && !items.length) {
-    if (!name) {
-      payloads.push(textMessage(to, en
-        ? "Welcome to María Hesed. May I have your name, please?"
-        : "Bienvenida a María Hesed. ¿Me indicas tu nombre, por favor?"));
-      patch.state = "flow_name";
-      return { payloads, patch };
-    }
-    showCategories();
-    patch.state = "flow_category";
-    return { payloads, patch };
-  }
-
-  // Continue an unfinished guided step with buttons
-  if (!id && state.startsWith("flow_")) {
-    if (state === "flow_option" && items.length) {
-      const s = catalog.find((x) => x.id === items[0].serviceId);
-      if (s?.options?.length) {
-        payloads.push(optionsListPayload(to, { lang, service: s, tier }));
-        return { payloads, patch };
-      }
-    }
-    if ((state === "flow_day" || state === "flow_time" || state === "flow_slots") && items.length) { await showDays(items); return { payloads, patch }; }
-    if (state === "flow_category") return null; // let the AI interpret free text while browsing
-    showCategories();
-    return { payloads, patch };
-  }
-
-  void label;
+  // Free-form questions need the full conversation, even midway through a list.
   return null;
 }
