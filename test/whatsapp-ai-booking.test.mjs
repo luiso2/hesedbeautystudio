@@ -364,7 +364,7 @@ test("end-to-end WhatsApp webhook: verification, phone filter, negotiation 15->2
     assert.equal(sentWhatsApp.length, 2);
     assert.match(sentWhatsApp[1].text, /https:\/\/payments\.merktop\.com\/pay\/d\//);
     assert.equal(sentWhatsApp[1].text.includes("tot=10000"), true, "booking created at the negotiated 20%");
-    assert.equal(sentWhatsApp[1].text.includes("789"), false);
+    assert.doesNotMatch(bodyOf(sentWhatsApp[1].body), /789/);
 
     const conv2 = await db.prepare("SELECT booking_id, discount_tier FROM wa_conversations WHERE phone = '17865551234'").first();
     assert.equal(conv2.discount_tier, 20);
@@ -374,7 +374,7 @@ test("end-to-end WhatsApp webhook: verification, phone filter, negotiation 15->2
     await postWa("1533339776526149", "wamid.3", "17865551234", "Aún se me sale un poco del presupuesto, mejor lo pienso");
     assert.equal(sentWhatsApp.length, 3);
     assert.equal(sentWhatsApp[2].text.includes("tot=9375"), true, "next hesitation steps 20% -> 25%");
-    assert.equal(sentWhatsApp[2].text.includes("789"), false);
+    assert.doesNotMatch(bodyOf(sentWhatsApp[2].body), /789/);
 
     const updatedBooking = await db.prepare("SELECT deposit_cents, payment_total_cents FROM booking_requests WHERE id = ?").bind(conv2.booking_id).first();
     assert.equal(updatedBooking.deposit_cents, 4000);
@@ -1323,5 +1323,362 @@ test("website booking, gift card and footer copy never mention Merktop", () => {
     const html = readFileSync(new URL("../" + file, import.meta.url), "utf8");
     const visible = html.replace(/href="[^"]*"/g, "").replace(/<!--[\s\S]*?-->/g, "");
     assert.equal(/merktop/i.test(visible), false, file + " shows Merktop");
+  }
+});
+
+test("side questions interrupt the name prompt and retain the quoted treatment without booking", async () => {
+  const h = harness({ profileName: null });
+  await h.text("Hola");
+  assert.match(bodyOf(h.last()), /nombre/);
+  await h.text("¿Cuánto cuesta el Facial Deep Clean?");
+  assert.match(bodyOf(h.last()), /Facial Deep Clean.*106\.25/);
+  assert.equal(h.last().interactive.action.buttons[0].reply.id, "svc:facial-deep-clean");
+  await h.text("¿Y la dirección exacta?");
+  assert.match(bodyOf(h.last()), /West Miami, FL 33144/);
+  assert.doesNotMatch(JSON.stringify(h.last()), /950|57th|merktop|stripe/i);
+  await h.text("¿Y el depósito?");
+  assert.match(bodyOf(h.last()), /depósito.*Facial Deep Clean.*40/i);
+  assert.equal(new Set(h.replies().map(bodyOf)).size, 4);
+  const row = h.db.raw.prepare("SELECT * FROM wa_conversations").get();
+  assert.equal(row.customer_name, null);
+  assert.equal(row.booking_id, null);
+  assert.deepEqual(JSON.parse(row.items_json), []);
+  await h.text("¿Y para el lunes?");
+  assert.ok(rowsOf(h.last()).some(r => r.id.startsWith("time:")));
+  assert.equal(h.db.raw.prepare("SELECT preferred_date FROM wa_conversations").get().preferred_date, "2026-12-28");
+});
+
+test("a new service overrides the selected one for a quote, without replacing the cart", async () => {
+  const h = harness();
+  await h.tap("svc:facial-deep-clean");
+  await h.text("¿Precio del diseño de cejas?");
+  assert.match(bodyOf(h.last()), /29\.75/);
+  await h.text("¿Cuánto tengo que pagar de anticipo?");
+  assert.match(bodyOf(h.last()), /Diseño de Cejas.*29\.75/);
+  assert.match(h.db.raw.prepare("SELECT items_json FROM wa_conversations").get().items_json, /facial-deep-clean/);
+  await h.text("¿Qué pasa con el reembolso?");
+  assert.match(bodyOf(h.last()), /24 horas siguientes al pago/);
+});
+
+test("free text reaches the model during guided steps, and repeated questions are retried", async () => {
+  const h = harness();
+  await h.tap("cat:faciales");
+  const calls = [];
+  const replies = ["¿Qué tratamiento te interesa?", "Claro. ¿Qué tratamiento te interesa?", "María puede orientarte sobre tu piel sensible."];
+  h.env.AI = { run: async (_, { messages }) => {
+    calls.push(structuredClone(messages));
+    return { reply: replies.shift(), action: "none" };
+  } };
+  await h.text("Necesito orientación");
+  await h.text("Tengo piel sensible");
+  assert.equal(calls.length, 3);
+  assert.deepEqual(calls[1].slice(-3).map(m => m.content), ["Necesito orientación", "¿Qué tratamiento te interesa?", "Tengo piel sensible"]);
+  assert.match(bodyOf(h.last()), /piel sensible/);
+});
+
+test("unpaid replies redact the configured street and reject processor mentions", async () => {
+  const h = harness();
+  const replies = ["Usa Stripe o Merktop", "Nos vemos en " + STREET];
+  h.env.AI = { run: async () => ({ reply: replies.shift() }) };
+  await h.text("¿Qué debo saber antes de ir?");
+  assert.match(bodyOf(h.last()), /West Miami, FL 33144/);
+  assert.doesNotMatch(JSON.stringify(h.last()), /950|57th|merktop|stripe/i);
+});
+
+test("service inquiries and comparisons answer from the catalog without starting checkout", async () => {
+  const h = harness();
+  await h.text("¿Ofrecen Lash Lifting?");
+  assert.match(bodyOf(h.last()), /Sí, ofrecemos Lash Lifting.*51/);
+  await h.text("¿Qué precio tiene el masaje relajante?");
+  assert.match(bodyOf(h.last()), /60 min US\$80\.75.*90 min US\$114\.75/);
+  assert.equal(rowsOf(h.last()).length, 2);
+  await h.text("¿Y el de 90 minutos?");
+  assert.match(bodyOf(h.last()), /90 min.*114\.75/);
+  assert.equal(h.last().interactive.action.buttons[0].reply.id, "svc:masaje-relajante-sueco:90-min");
+  assert.equal(h.db.raw.prepare("SELECT booking_id FROM wa_conversations").get().booking_id, null);
+});
+
+test("checking a specific opening offers a real slot without reserving it", async () => {
+  const h = harness();
+  await h.text("¿Tienen Facial Deep Clean disponible el lunes a las 10?");
+  assert.match(bodyOf(h.last()), /disponibilidad.*10:00 AM/);
+  assert.equal(h.last().interactive.action.buttons[0].reply.id, "slot:2026-12-28:10:00");
+  assert.equal(h.db.raw.prepare("SELECT booking_id FROM wa_conversations").get().booking_id, null);
+});
+
+test("unsupported model prices and times never reach the customer", async () => {
+  const h = harness();
+  const replies = ["Son US$999.", "Hay un espacio a las 23:00."];
+  h.env.AI = { run: async () => ({ reply: replies.shift() }) };
+  await h.text("¿Me puedes orientar?");
+  assert.doesNotMatch(bodyOf(h.last()), /999|23:00/);
+  assert.match(bodyOf(h.last()), /detalle/);
+});
+
+test("an unpaid booking keeps the address private and only offers payment for the deposit question", async () => {
+  const restore = mockMerktop();
+  try {
+    const h = harness();
+    assert.ok(await bookFacialViaTaps(h));
+    await h.text("¿Me das la dirección?");
+    assert.equal(h.last().type, "text");
+    assert.match(bodyOf(h.last()), /West Miami, FL 33144/);
+    assert.doesNotMatch(JSON.stringify(h.last()), /950|57th|stripe|merktop/i);
+    await h.text("¿Cuánto es el depósito?");
+    assert.match(bodyOf(h.last()), /US\$40/);
+    assert.equal(h.last().interactive.action.buttons[0].reply.id, "pay:resend");
+  } finally {
+    restore();
+  }
+});
+
+test("location requires verified payment for this phone, supports secrets and never enters model history", async () => {
+  const restore = mockMerktop();
+  try {
+    const h = harness();
+    const id = await bookFacialViaTaps(h);
+    h.env.STUDIO_STREET_ADDRESS = { get: async () => STREET.replace("Ave,", "Ave, Apt 615,") };
+    await h.text("Ya pagué, ¿dónde están?");
+    assert.doesNotMatch(bodyOf(h.last()), /950|57th|615/);
+    h.db.raw.prepare("UPDATE booking_requests SET payment_status = 'paid' WHERE id = ?").run(id);
+    await h.text("¿Y la dirección?");
+    assert.ok(bodyOf(h.last()).includes(STREET));
+    assert.doesNotMatch(bodyOf(h.last()), /615/);
+    await h.text("Where are you located?");
+    assert.ok(bodyOf(h.last()).includes(STREET));
+    assert.doesNotMatch(h.db.raw.prepare("SELECT history_json FROM wa_conversations").get().history_json, /950|57th|sig=/);
+    delete h.env.STUDIO_STREET_ADDRESS;
+    await h.text("Address?");
+    assert.match(bodyOf(h.last()), /West Miami, FL 33144/);
+    h.env.STUDIO_STREET_ADDRESS = STREET;
+    h.db.raw.prepare("UPDATE booking_requests SET customer_phone = '17865559876' WHERE id = ?").run(id);
+    await h.text("Address?");
+    assert.doesNotMatch(bodyOf(h.last()), /950|57th/);
+  } finally {
+    restore();
+  }
+});
+
+test("a paid appointment from the website is recognized for address questions only for its owner", async () => {
+  const h = harness();
+  await seedPaidBooking(h.db, { id: crypto.randomUUID(), date: "2026-12-29", time: "10:00" });
+  await h.text("Where is the studio?");
+  assert.ok(bodyOf(h.last()).includes(STREET));
+});
+
+test("rejected payment buttons keep checkout private and ordinary CTAs retain their links", async () => {
+  const { sendWhatsAppPayload } = await import("../src/whatsapp-interactive.js");
+  const fallback = async payload => {
+    const sent = [];
+    const result = await sendWhatsAppPayload({ WHATSAPP_ACCESS_TOKEN: "fake" }, payload, async (_, init) => {
+      sent.push(JSON.parse(init.body));
+      return Response.json({}, { status: sent.length === 1 ? 400 : 200 });
+    });
+    assert.ok(result.ok);
+    assert.equal(sent.length, 2);
+    return sent[1].text.body;
+  };
+  const pay = paymentPayload("17865550123", { lang: "en", name: "Laura", serviceLabel: "Facial",
+    date: "2026-12-28", time: "10:00", depositCents: 4000, totalCents: 10625, tier: 15, url: "https://example.org/opaque?sig=private" });
+  pay.interactive.body.text = "Confirm your appointment.";
+  assert.match(await fallback(pay), /Reply “pay”/);
+  assert.doesNotMatch(await fallback(pay), /https|private/);
+  const review = "https://example.org/review?sig=public";
+  const cta = url => ctaUrlMessage("17865550123", { body: "Thank you for your deposit.", displayText: "Review", url });
+  assert.ok((await fallback(cta(review))).includes(review));
+  assert.doesNotMatch(await fallback(cta("https://payments.merktop.com/pay/d/test?sig=private")), /https|private|merktop/i);
+});
+
+test("hours use the configured schedule and a refund question does not start cancellation", async () => {
+  const h = harness();
+  h.db.raw.prepare("UPDATE studio_settings SET value = ? WHERE name = 'booking_schedule'")
+    .run(JSON.stringify({ days: { 2: { open: "11:30", close: "16:00" } } }));
+  await h.text("What are your hours?");
+  const first = bodyOf(h.last());
+  assert.match(first, /Tue.*11:30 AM.*4:00 PM/);
+  await h.text("What are your hours?");
+  assert.notEqual(bodyOf(h.last()), first);
+  await h.text("Can I get a refund if I cancel within 24 hours?");
+  assert.match(bodyOf(h.last()), /24 hours of payment/);
+  assert.equal(h.last().type, "text");
+  await h.text("¿Es reembolsable el depósito?");
+  assert.match(bodyOf(h.last()), /24 horas siguientes al pago/);
+});
+
+test("a quoted duration survives side questions and determines which slots fit", async () => {
+  const h = harness();
+  await h.text("Precio del masaje relajante");
+  await h.text("¿Y de 90 minutos?");
+  await h.text("¿Y el depósito?");
+  assert.match(bodyOf(h.last()), /90 min.*40/);
+  await h.text("¿Y el lunes?");
+  assert.ok(rowsOf(h.last()).some(row => row.id === "time:17:00"));
+  assert.ok(!rowsOf(h.last()).some(row => row.id === "time:18:00"));
+});
+
+test("repeated guided prompts keep their choices and change the wording", async () => {
+  const h = harness();
+  for (const prompt of ["¿Hay disponibilidad?", "¿Precio del masaje relajante?", "¿Tienen masajes?"]) {
+    await h.text(prompt);
+    const first = h.last();
+    assert.ok(rowsOf(first).length);
+    await h.text(prompt);
+    assert.notEqual(bodyOf(h.last()), bodyOf(first));
+    assert.deepEqual(rowsOf(h.last()), rowsOf(first));
+  }
+});
+
+test("checking another day while awaiting payment preserves the pending appointment", async () => {
+  const restore = mockMerktop();
+  try {
+    const h = harness();
+    await bookFacialViaTaps(h);
+    const pending = () => h.db.raw.prepare("SELECT booking_id, preferred_date, preferred_time, payment_url, state FROM wa_conversations").get();
+    const before = pending();
+    await h.text("¿Hay disponibilidad el lunes?");
+    assert.match(bodyOf(h.last()), /Horarios disponibles/);
+    assert.deepEqual(pending(), before);
+    await h.text("pagar");
+    assert.equal(h.last().interactive.type, "cta_url");
+    assert.equal(pending().booking_id, before.booking_id);
+  } finally {
+    restore();
+  }
+});
+
+test("unpaid model replies redact the entire street across direction and avenue spellings", async () => {
+  assert.equal(sanitizeUnpaidReply("Nos vemos en 950 Suroeste Avenida 57", STREET, false), "West Miami, FL 33144");
+  for (const street of ["950 S.W. 57th Avenue", "950 S.W. 57th Ave", "950 Southwest 57th Ave", "950 SW 57th Avenue",
+    "950 S. W. 57th Ave, Apt 615, West Miami, FL 33144"]) {
+    const h = harness();
+    await h.text("Hola");
+    h.env.AI = { run: async () => ({ reply: "Nos vemos en " + street }) };
+    await h.text("¿Qué debo saber antes de ir?");
+    assert.equal(bodyOf(h.last()), "Nos vemos en West Miami, FL 33144", street);
+    assert.doesNotMatch(h.db.raw.prepare("SELECT history_json FROM wa_conversations").get().history_json, /950|57th|615/);
+  }
+});
+
+test("deposit buttons require the pending service and option even after browsing", async () => {
+  const restore = mockMerktop();
+  try {
+    const h = harness();
+    const id = await bookFacialViaTaps(h);
+    await h.text("¿Cuánto es el depósito para depilación de axilas?");
+    assert.match(bodyOf(h.last()), /US\$21\.25/);
+    assert.equal(h.last().type, "text");
+    await h.text("¿Y el depósito para Facial Deep Clean?");
+    assert.equal(h.last().interactive.action.buttons[0].reply.id, "pay:resend");
+
+    h.db.raw.prepare("UPDATE booking_requests SET service_id = ?, option_id = ? WHERE id = ?")
+      .run("masaje-relajante-sueco", "60-min", id);
+    await h.tap("svc:masaje-relajante-sueco:90-min");
+    await h.text("¿Y el depósito?");
+    assert.match(bodyOf(h.last()), /90 min/);
+    assert.equal(h.last().type, "text");
+  } finally {
+    restore();
+  }
+});
+
+test("declining a named service and time never starts checkout or accepts terms", async () => {
+  const restore = mockMerktop();
+  try {
+    for (const prompt of ["No quiero Facial Detox el lunes a las 11", "No quiero Facial Deep Clean el lunes a las 11",
+      "I don't want Facial Deep Clean on Monday at 11"]) {
+      const h = harness();
+      await h.text(prompt);
+      const row = h.db.raw.prepare("SELECT * FROM wa_conversations").get();
+      assert.deepEqual(JSON.parse(row.items_json), []);
+      assert.equal(row.terms_accepted, 0);
+      assert.equal(row.preferred_date, null);
+      assert.equal(row.preferred_time, null);
+      assert.equal(row.booking_id, null);
+      assert.equal(h.db.raw.prepare("SELECT COUNT(*) AS n FROM booking_requests").get().n, 0);
+      assert.doesNotMatch(bodyOf(h.last()), /pago|payment/i);
+    }
+  } finally {
+    restore();
+  }
+});
+
+test("browsing and rescheduling cannot use each other's slots", async () => {
+  const restore = mockMerktop();
+  try {
+    const h = harness({ profileName: null });
+    const id = crypto.randomUUID();
+    await seedPaidBooking(h.db, { id, date: "2026-12-29", time: "10:00" });
+    await h.text("Quiero reagendar mi cita");
+    await h.tap(rowsOf(h.last()).find(r => r.id.startsWith("more:")).id);
+    const move = rowsOf(h.last()).find(r => r.id.startsWith("slot:")).id;
+    await h.text("¿Cuánto cuesta Facial Detox?");
+    await h.tap(h.last().interactive.action.buttons[0].reply.id);
+    assert.match(bodyOf(h.last()), /Facial Detox/);
+    assert.equal(h.db.raw.prepare("SELECT state FROM wa_conversations").get().state, "flow_slots");
+    const browse = rowsOf(h.last()).find(r => r.id.startsWith("slot:")).id;
+    await h.tap(move);
+    assert.match(bodyOf(h.last()), /lista de horarios más reciente/);
+    // A new booking without a profile name should ask for details before checkout.
+    h.db.raw.exec("UPDATE wa_conversations SET customer_name = NULL");
+    await h.tap(browse);
+    assert.match(bodyOf(h.last()), /nombre/);
+    await h.text("Quiero reagendar mi cita");
+    await h.tap(browse);
+    const row = h.db.raw.prepare("SELECT * FROM booking_requests WHERE id = ?").get(id);
+    assert.equal(row.requested_date, "2026-12-29");
+    assert.equal(row.requested_time, "10:00");
+    assert.equal(row.rescheduled_at, null);
+  } finally {
+    restore();
+  }
+});
+
+test("checking another treatment preserves the selected cart and time until a service tap", async () => {
+  const h = harness({ profileName: null });
+  await h.tap("svc:facial-deep-clean");
+  await h.tap(rowsOf(h.last()).find(r => r.id.startsWith("slot:")).id);
+  const cart = () => h.db.raw.prepare("SELECT items_json, preferred_date, preferred_time, state, terms_accepted FROM wa_conversations").get();
+  const before = cart();
+  assert.ok(before.preferred_date && before.preferred_time);
+  await h.text("¿Hay disponibilidad para Facial Detox el lunes a las 11?");
+  assert.match(bodyOf(h.last()), /Facial Detox.*11:00 AM/);
+  assert.deepEqual(cart(), before);
+  const button = h.last().interactive.action.buttons[0].reply;
+  assert.equal(button.id, "svc:facial-detox");
+  await h.tap(button.id);
+  assert.match(cart().items_json, /facial-detox/);
+  assert.equal(cart().preferred_time, null);
+});
+
+test("price and deposit objections advance the discount ladder and stop at 30%", async () => {
+  for (const prompt of ["El precio es muy caro", "El depósito es muy caro"]) {
+    const h = harness();
+    for (const tier of [20, 25, 30, 30]) {
+      await h.text(prompt);
+      assert.equal(h.db.raw.prepare("SELECT discount_tier FROM wa_conversations").get().discount_tier, tier);
+    }
+  }
+});
+
+test("refund questions give policy while explicit cancellations still require confirmation", async () => {
+  const h = harness();
+  const id = crypto.randomUUID();
+  await seedPaidBooking(h.db, { id, date: "2026-12-29", time: "10:00" });
+  await h.text("¿Me devuelven el depósito si decido cancelar mi cita?");
+  assert.match(bodyOf(h.last()), /24 horas/);
+  assert.equal(h.last().type, "text");
+  await h.text("Quiero cancelar mi cita y solicitar un reembolso");
+  assert.equal(h.last().interactive.action.buttons[0].reply.id, "rem:cancelok:" + id);
+  assert.equal(h.db.raw.prepare("SELECT status FROM booking_requests WHERE id = ?").get(id).status, "confirmed");
+});
+
+test("where to view appointments shows appointment management, never the studio address", async () => {
+  const h = harness();
+  const id = crypto.randomUUID();
+  await seedPaidBooking(h.db, { id, date: "2026-12-29", time: "10:00" });
+  for (const prompt of ["¿Dónde veo mis citas?", "Where can I view my appointments?"]) {
+    await h.text(prompt);
+    assert.doesNotMatch(bodyOf(h.last()), /West Miami|950|57th/);
+    assert.ok(h.last().interactive.action.buttons.some(b => b.reply.id === "rem:resched:" + id));
   }
 });

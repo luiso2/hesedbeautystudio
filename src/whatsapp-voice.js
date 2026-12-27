@@ -1,8 +1,13 @@
-import { resolveSecret, sendWhatsAppText } from "./whatsapp-outbox.js";
+import { resolveSecret } from "./whatsapp-outbox.js";
 import { sendTypingIndicator } from "./whatsapp-interactive.js";
 
-export const VOICE_FALLBACK_TEXT =
-  "Disculpe, no pudimos escuchar su nota de voz. ¿Podría enviarla de nuevo o escribirnos su solicitud por aquí?\n\nSorry, we could not hear your voice note. Could you please send it again or type your request here?";
+export const VOICE_FALLBACK_TEXT = "No alcancé a escuchar bien. ¿Me repites la nota o me escribes por aquí?";
+
+export function voiceClarification(lang, previous) {
+  const first = lang === "en" ? "I couldn't hear that clearly. Could you repeat it or type it here?" : VOICE_FALLBACK_TEXT;
+  if (previous !== first) return first;
+  return lang === "en" ? "Could you type a few words about what you need?" : "¿Me escribes en pocas palabras qué necesitas?";
+}
 
 const MAX_BYTES = 16 * 1024 * 1024;
 const CDN_SUFFIXES = [".fbsbx.com", ".fbcdn.net", ".whatsapp.net", ".facebook.com"];
@@ -116,6 +121,11 @@ export async function transcribeAudio(env, bytes) {
   }
   const text = typeof result?.text === "string" ? result.text.trim().replace(/\s+/g, " ").slice(0, 2000).trimEnd() : "";
   if (!text) throw new VoiceError("empty_transcript");
+  const words = text.toLowerCase().match(/[\p{L}\d]+/gu) || [];
+  if ((!/\d/.test(text) && words.join("").length < 2) ||
+      words.every(w => /^(?:u+h+|u+m+|e+h+|a+h+|m+|h+m+|huh|audio|inaudible|unclear|incomprensible|inintelligible|unintelligible|ininteligible|silencio|silence|music|música|ruido|noise)$/.test(w))) {
+    throw new VoiceError("unclear_transcript");
+  }
   return text;
 }
 
@@ -127,8 +137,6 @@ export async function resolveVoiceNoteText(env, message, send = fetch) {
   } catch (error) {
     const reason = error instanceof VoiceError ? error.message : "media_failed";
     console.error(JSON.stringify({ event: "wa_voice_failed", reason }));
-    const reply = await sendWhatsAppText(env, message.from, VOICE_FALLBACK_TEXT, send).catch(() => null);
-    if (!reply?.ok) console.error(JSON.stringify({ event: "wa_voice_failed", reason: "fallback_failed" }));
     return null;
   }
 }

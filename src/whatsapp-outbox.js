@@ -71,19 +71,24 @@ export function sanitizeUnpaidReply(text, streetAddress, isPaid) {
   let out = cleanDashesOutsideUrls(text);
   if (isPaid) return out;
   const patterns = [
-    /\b\d{2,5}\s+(?:N|S|E|W|NE|NW|SE|SW)\s+\d+(?:st|nd|rd|th)?\s+(?:Ave(?:nue)?|St(?:reet)?|Rd|Blvd|Dr)(?:\s*,?\s*(?:Apt\.?|Unit|#)?\s*\d+[A-Za-z]?)?(?:\s*,?\s*West\s+Miami(?:\s*,?\s*FL)?(?:\s*33144)?)?/gi,
+    /\b\d{2,5}\s+(?:[NS]\.?\s*[EW]\.?|(?:North|South)[ -]?(?:East|West)|[NSEW])\s+\d+(?:st|nd|rd|th)?\s+(?:Avenue|Ave|Av|Street|St|Rd|Blvd|Dr)\b\.?(?:\s*,?\s*(?:Apt\.?|Suite|Unit|#)?\s*\d+[A-Za-z]?)?(?:\s*,?\s*West\s+Miami(?:\s*,?\s*FL)?(?:\s*33144)?)?/gi,
   ];
   if (streetAddress && typeof streetAddress === "string") {
     const escaped = streetAddress.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    if (escaped) patterns.unshift(new RegExp(escaped, "gi"));
+    if (escaped) patterns.push(new RegExp(escaped + "(?![a-z])", "gi"));
     const streetOnly = streetAddress.split(",")[0]?.trim();
     if (streetOnly && streetOnly.length >= 6) {
       const escapedStreet = streetOnly.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      patterns.unshift(new RegExp(escapedStreet, "gi"));
+      patterns.push(new RegExp(escapedStreet + "(?![a-z])", "gi"));
     }
   }
   for (const rx of patterns) {
     out = out.replace(rx, "West Miami, FL 33144");
+  }
+  // Fall back to the area alone if an unusual spelling still contains both street numbers.
+  const numbers = String(streetAddress || "").match(/^(\d+)\D+(\d+)/);
+  if (numbers && new RegExp(`\\b${numbers[1]}(?!\\d).{0,40}?\\b${numbers[2]}(?!\\d)`, "s").test(out)) {
+    return "West Miami, FL 33144";
   }
   return out;
 }
@@ -202,7 +207,7 @@ export function buildWhatsAppNoticeText(job, streetAddress = "") {
   const address = cleanStudioAddress(streetAddress);
   const paidState = job.payment_status == null
     ? PAID_KINDS.has(job.kind)
-    : job.payment_status === "paid" || ["balance", "extra"].includes(job.kind);
+    : job.payment_status === "paid";
   const revealAddress = PAID_KINDS.has(job.kind) && paidState && address;
   if (revealAddress) {
     lines.push("");
@@ -305,7 +310,8 @@ export async function flushWhatsAppOutbox(env, scope = null, send = fetch) {
     }
 
     try {
-      const text = buildWhatsAppNoticeText({ ...job, wa_language: conv.language }, streetAddress);
+      const verified = job.payment_status === "paid" && normalizePhone(job.customer_phone) === normalized;
+      const text = buildWhatsAppNoticeText({ ...job, wa_language: conv.language }, verified ? streetAddress : "");
       const res = await sendWhatsAppText(env, normalized, text, send);
       if (res.ok) {
         await db.prepare(
