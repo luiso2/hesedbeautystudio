@@ -113,7 +113,6 @@ export function renderStudioPage(html, lang, isBooking) {
     $("#booking-search").attr("placeholder", translations[lang].searchPlaceholder);
   } else {
     $("template[data-favorites-preview]").replaceWith(favoritesPreview(lang));
-    $(".holiday-offer__amount").text(catalogOffer.discountPercent);
     $('[data-i18n="srv.askPrice"]').after(quoteDiscount);
     $("[data-service-price]").each((_, el) => {
       $(el).html(priceMarkup(Number($(el).attr("data-service-price"))));

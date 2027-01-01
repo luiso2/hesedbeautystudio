@@ -8,19 +8,10 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf
 const html = read("index.html");
 const script = read("src/main.js");
 
-test("the homepage opens one offer for the full catalog", () => {
-  // main.js opens this dialog on load; a homepage saved from an older copy drops it silently.
-  assert.match(script, /\$\(['"]#studio-offer['"]\)/);
-  const dialog = /<dialog[^>]*id="studio-offer"[\s\S]*?<\/dialog>/.exec(html)?.[0];
-  assert.ok(dialog, "index.html has no #studio-offer dialog");
-  assert.match(dialog, /data-i18n="offer.occasion">Oferta especial</);
-  for (const part of ["holiday-offer__close", "holiday-offer__snow", "holiday-offer__hat", 'href="/reservar?category=all"', 'holiday-offer__amount">15<'])
-    assert.ok(dialog.includes(part), `offer dialog is missing ${part}`);
-  assert.doesNotMatch(dialog, /category=otros|30%/);
-  // The dialog layout lives in refinement.css and its animation in the stylesheet main.js imports.
-  assert.match(html, /<link rel="stylesheet" href="\/src\/refinement\.css"/);
-  assert.match(read("src/refinement.css"), /\.holiday-offer\[open\]/);
-  assert.match(script, /import ['"]\.\/black-friday-gift\.css['"]/);
+test("the homepage starts without the promotional popup", () => {
+  assert.doesNotMatch(html, /studio-offer|holiday-offer|data-offer-book/);
+  assert.doesNotMatch(script, /studio-offer|startOfferWinter/);
+  assert.match(html, /id="svc-modal" aria-hidden="true"/);
 });
 
 test("every homepage text has an English translation", () => {

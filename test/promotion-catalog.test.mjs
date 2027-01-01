@@ -17,13 +17,8 @@ test('home, category pages and structured offers show 15% off every published pr
   const template = readFileSync(new URL('index.html', root), 'utf8');
   for (const lang of ['es', 'en']) {
     const home = load(renderStudioPage(template, lang, false));
-    const offer = home('#studio-offer');
-    assert.doesNotMatch(offer.text(), /Black Friday|Cyber Monday|US\$50|facial/i);
-    assert.match(offer.text(), lang === 'en' ? /off all products/i : /de descuento en todos los productos/i);
-    const link = offer.find('[data-offer-book]');
-    assert.equal(link.length, 1);
-    assert.equal(link.attr('href'), (lang === 'en' ? '/en/book' : '/reservar') + '?category=all');
-    assert.equal(offer.find('.holiday-offer__amount').text(), '15');
+    assert.equal(home('#studio-offer, [data-offer-book]').length, 0);
+    assert.equal(home('#nav [data-booking-open]').attr('href'), lang === 'en' ? '/en/book' : '/reservar');
     assert.doesNotMatch(home('body').text(), /30%|−0%|0% (off|de descuento)/);
     for (const category of categories) {
       const page = load(readFileSync(new URL('public' + categoryPaths(category)[lang] + '.html', root), 'utf8'));

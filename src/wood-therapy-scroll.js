@@ -28,7 +28,6 @@ export function initWoodTherapyScroll(chapter) {
   const catalogStart = 16.9;
   const catalogEnd = 19.95;
   const navigation = document.querySelector("#nav");
-  const offer = document.getElementById("studio-offer");
   let finale = null;
   let catalogOrigin = null;
   let joinTime = catalogStart;
@@ -358,7 +357,7 @@ export function initWoodTherapyScroll(chapter) {
   }
 
   function selectVideo() {
-    if (!nearby || offer?.open) return;
+    if (!nearby) return;
     const axis = portrait.matches ? "v" : panoramic.matches && !panoramaFailed ? "pano" : "h";
     // Match the rendition to the displayed film area and the device pixel ratio.
     const baseWidth = portrait.matches ? 1080 : 1920;
@@ -426,7 +425,6 @@ export function initWoodTherapyScroll(chapter) {
     else { trackPresentedFrame(); schedule(); }
   });
   document.addEventListener("close", schedule, true);
-  offer?.addEventListener("close", selectVideo, { once: true });
   video.addEventListener("error", () => {
     stage.classList.remove("has-frame");
     const source = video.getAttribute("src");

@@ -100,8 +100,6 @@ export function initSiteMotion() {
     ).forEach((element) => observer.observe(element));
   }
 
-  // The promotion covers the opening. Time the entrance to dismissal, when
-  // visitors can actually see the portrait and choose a treatment.
   function introduceStudio() {
     if (window.scrollY > 32 || preference.matches) return;
     document.querySelectorAll(
@@ -111,9 +109,7 @@ export function initSiteMotion() {
       { opacity: .8, translate: "0 14px" }, { opacity: 1, translate: "0 0" },
     ], { duration: 900 });
   }
-  const offer = document.getElementById("studio-offer");
-  if (offer?.showModal) offer.addEventListener("close", introduceStudio, { once: true });
-  else introduceStudio();
+  introduceStudio();
   observe();
   preference.addEventListener("change", () => {
     stopCard?.();

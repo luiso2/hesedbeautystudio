@@ -19,8 +19,7 @@
   },
   "dependencies": {
     "passkit-generator": "^3.7.0",
-    "qrcode-generator": "^2.0.4",
-    "three": "0.187.0"
+    "qrcode-generator": "^2.0.4"
   },
   "overrides": {
     "passkit-generator": {
