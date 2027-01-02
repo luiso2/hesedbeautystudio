@@ -1,0 +1,65 @@
+name: Hesed reconciliation exact site CI only
+on:
+  push:
+    branches: [codex/hesed-booking-reconciliation-ci-jan02]
+permissions:
+  contents: read
+jobs:
+  isolated-release-check:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/codex/hesed-booking-reconciliation-ci-jan02'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          submodules: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Verify exact source tree and public assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          env -i PATH="$PATH" HOME="$RUNNER_TEMP" node scripts/ci-hesed-reconciliation.mjs preflight
+      - name: Install locked public dependencies only
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/hesed-home" "$RUNNER_TEMP/hesed-cache"
+          : > "$RUNNER_TEMP/hesed-user-npmrc"
+          : > "$RUNNER_TEMP/hesed-global-npmrc"
+          if env -i PATH="$PATH" HOME="$RUNNER_TEMP/hesed-home" npm_config_userconfig="$RUNNER_TEMP/hesed-user-npmrc" npm_config_globalconfig="$RUNNER_TEMP/hesed-global-npmrc" npm_config_registry=https://registry.npmjs.org npm_config_cache="$RUNNER_TEMP/hesed-cache" npm ci --ignore-scripts --no-audit --no-fund > "$RUNNER_TEMP/hesed-install-private.log" 2>&1; then
+            echo 'PASS: frozen public dependency install'
+          else
+            echo 'FAIL: frozen public dependency install; raw logs omitted'
+            exit 1
+          fi
+      - name: Synthetic tests, full build, local Worker dry-run in isolated loopback namespace
+        shell: bash
+        run: |
+          set -euo pipefail
+          initial_ns="$(readlink /proc/self/ns/net)"
+          test -n "$initial_ns" || { echo 'FAIL: initial kernel namespace identity unavailable'; exit 1; }
+          cat > "$RUNNER_TEMP/hesed-test-offline.sh" <<'OFFLINE'
+          #!/bin/bash
+          set -euo pipefail
+          trap 'echo "FAIL: isolated setup or synthetic validation command failed"' ERR
+          isolated_ns="$(readlink /proc/self/ns/net)"
+          test -n "$isolated_ns" && test "$isolated_ns" != "$5" || { echo 'FAIL: kernel namespace not distinct'; exit 1; }
+          echo 'PASS: distinct kernel network namespace'
+          ip link set lo up || { echo 'FAIL: cannot enable isolated loopback'; exit 1; }
+          ip -j link show | python3 -c 'import json,sys; r=json.load(sys.stdin); sys.exit(0 if len(r)==1 and r[0]["ifname"]=="lo" and "UP" in r[0]["flags"] else 1)' || { echo 'FAIL: isolated interface check'; exit 1; }
+          routes4="$(ip -4 route show default)" && routes6="$(ip -6 route show default)" && test -z "$routes4" && test -z "$routes6" || { echo 'FAIL: isolated default route check'; exit 1; }
+          echo 'PASS: isolated loopback only, no IPv4/IPv6 default route'
+          cd "$1"
+          exec runuser -u "$2" -- env -i PATH="$3" HOME="$4" HESED_INITIAL_NETNS="$5" HESED_ISOLATED_NETNS="$isolated_ns" WRANGLER_SEND_METRICS=false node scripts/ci-hesed-reconciliation.mjs offline
+          OFFLINE
+          if ! sudo unshare --net /bin/bash "$RUNNER_TEMP/hesed-test-offline.sh" "$PWD" "$(id -un)" "$PATH" "$RUNNER_TEMP/hesed-home" "$initial_ns"; then
+            echo 'FAIL: isolated validation failed; no fallback permitted'
+            exit 1
+          fi

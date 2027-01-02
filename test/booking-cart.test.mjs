@@ -13,7 +13,7 @@ import catalog from '../src/booking-catalog.json' with {type:'json'};
 
 function setup() {
   const db = new DatabaseSync(':memory:');
-  for (const file of ['0001_booking_requests','0002_merktop_deposits','0003_multi_service_reviews','0004_google_review_link','0005_booking_terms','0008_booking_mail']) db.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url),'utf8'));
+  for (const file of ['0001_booking_requests','0002_merktop_deposits','0003_multi_service_reviews','0004_google_review_link','0005_booking_terms','0008_booking_mail','0013_booking_reconciliation_receipts']) db.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url),'utf8'));
   const env = { BOOKING_ADMIN_TOKEN:'test-admin', MERKTOP_SITE_READ_KEY:'test-read', MERKTOP_WEBHOOK_SECRET:'test-secret',
     BOOKINGS_DB:{async batch(statements){const results=[]; for(const stmt of statements) results.push(await stmt.run()); return results;},prepare(sql){const stmt=db.prepare(sql);let args=[];const api={bind(...values){args=values;return api},async first(){return stmt.get(...args)||null},async all(){return {results:stmt.all(...args)}},async run(){return {meta:{changes:Number(stmt.run(...args).changes)}}}};return api}} };
   return {db,env};

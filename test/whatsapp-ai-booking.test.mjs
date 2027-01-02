@@ -35,6 +35,7 @@ function createTestD1() {
     "0009_whatsapp_ai_booking.sql",
     "0010_whatsapp_reminders.sql",
     "0011_negotiation_20_and_maria_notify.sql",
+    "0013_booking_reconciliation_receipts.sql",
   ]) {
     sql.exec(readFileSync(new URL("../migrations/" + name, import.meta.url), "utf8"));
   }
@@ -464,6 +465,7 @@ function createFlowD1() {
     "0009_whatsapp_ai_booking.sql",
     "0010_whatsapp_reminders.sql",
     "0011_negotiation_20_and_maria_notify.sql",
+    "0013_booking_reconciliation_receipts.sql",
   ]) {
     sql.exec(readFileSync(new URL("../migrations/" + name, import.meta.url), "utf8"));
   }
@@ -848,9 +850,13 @@ test("reminder cron sends the 90 min reminder with Confirmar/Reagendar/Cancelar 
   const { sendDueReminders, miamiWallTimeToMs } = await import("../src/whatsapp-reminders.js");
   const db = createFlowD1();
   const id = "11111111-1111-4111-8111-111111111111";
-  await seedPaidBooking(db, { id, date: "2026-12-28", time: "10:00" });
-  const appt = miamiWallTimeToMs("2026-12-28", "10:00");
-  assert.equal(new Date(appt).toISOString(), "2026-12-28T15:00:00.000Z");
+  // Match SQLite's actual clock used by the production reminder query.
+  // Keep the fixed winter timezone regression independent of the relative fixture.
+  assert.equal(new Date(miamiWallTimeToMs("2026-12-28", "10:00")).toISOString(), "2026-12-28T15:00:00.000Z");
+  const { day } = await db.prepare("SELECT date('now', '+1 day') AS day").first();
+  const appt = miamiWallTimeToMs(day, "10:00");
+  await seedPaidBooking(db, { id, date: day, time: "10:00" });
+  await db.prepare("UPDATE wa_conversations SET last_inbound_at = ? WHERE phone = '17865550123'").bind(Math.floor(appt / 1000) - 3 * 3600).run();
   const sent = [];
   const send = async (url, init) => { sent.push(JSON.parse(init.body)); return Response.json({ messages: [{ id: "o" + sent.length }] }); };
   const env = { BOOKINGS_DB: db, WHATSAPP_ACCESS_TOKEN: "t", WHATSAPP_PHONE_NUMBER_ID: PHONE_ID };
@@ -882,13 +888,18 @@ test("reminders outside the 24h window are skipped cleanly", async () => {
   const { sendDueReminders, miamiWallTimeToMs } = await import("../src/whatsapp-reminders.js");
   const db = createFlowD1();
   const id = "22222222-2222-4222-8222-222222222222";
-  await seedPaidBooking(db, { id, date: "2026-12-28", time: "10:00" });
-  const appt = miamiWallTimeToMs("2026-12-28", "10:00");
+  const { day } = await db.prepare("SELECT date('now', '+1 day') AS day").first();
+  const appt = miamiWallTimeToMs(day, "10:00");
+  await seedPaidBooking(db, { id, date: day, time: "10:00" });
   await db.prepare("UPDATE wa_conversations SET last_inbound_at = ? WHERE phone = '17865550123'").bind(Math.floor(appt / 1000) - 3 * 86400).run();
   let calls = 0;
   const send = async () => { calls++; return Response.json({ messages: [{ id: "x" }] }); };
   await sendDueReminders({ BOOKINGS_DB: db, WHATSAPP_ACCESS_TOKEN: "t", WHATSAPP_PHONE_NUMBER_ID: PHONE_ID }, { now: new Date(appt - 85 * 60000), send });
   assert.equal(calls, 0);
+  // Prove an eligible reminder was actually evaluated and skipped.
+  const reminder = await db.prepare("SELECT reminder_90m_sent_at, reminder_30m_sent_at FROM booking_requests WHERE id = ?").bind(id).first();
+  assert.ok(reminder.reminder_90m_sent_at);
+  assert.equal(reminder.reminder_30m_sent_at, null);
 });
 
 test("reschedule allowed >= 60 min before, resets reminders and notifies María; < 60 min offers cancel only", async () => {

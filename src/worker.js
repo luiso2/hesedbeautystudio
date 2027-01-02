@@ -1,4 +1,5 @@
 import { validEmail } from "./booking-email.js";
+import { isBookingRef, directReceiptDisposition, receiptStatement, receiptResponse, resolveReceipt } from "./booking-reconciliation.js";
 import { bookingDetails } from "./booking-details.js";
 import { scheduleMail, flushBookingMail } from "./booking-mail.js";
 import { handleWhatsAppWebhook } from "./whatsapp-bot.js";
@@ -238,21 +239,39 @@ async function merktopWebhook(request, env, ctx) {
     (event_key,booking_id,kind,amount_cents,checkout_email) VALUES (?,?,?,?,?)`)
     .bind(eventKey,bookingId,kind,amount,email);
 
+  const acknowledgeUnmatched = async (reason) => {
+    await receiptStatement(db,event,'needs_review',reason).run();
+    return json(await receiptResponse(db,data.deposit_id));
+  };
   if (direct) {
     if (type === "deposit.expired") return ignored();
     if (gift && data.amount_total !== amount) return mismatch();
-    await notice(null, validEmail(data.customer_email) ? data.customer_email : null).run();
+    const existingNotice = notice(null, validEmail(data.customer_email) ? data.customer_email : null);
+    if (paid && !gift) {
+      const linked = await db.prepare('SELECT id FROM booking_requests WHERE merktop_deposit_id=?').bind(data.deposit_id).first();
+      if (!linked) {
+        const [status,reason] = directReceiptDisposition(data);
+        await db.batch([existingNotice,receiptStatement(db,event,status,reason)]);
+        scheduleMail(ctx, env, eventKey);
+        return json(await receiptResponse(db,data.deposit_id));
+      }
+    }
+    await existingNotice.run();
     scheduleMail(ctx, env, eventKey);
     return json({ ok: true });
   }
-  if (typeof data.ref !== "string" || !/^[0-9a-f-]{36}$/.test(data.ref)) return ignored();
+  if (!isBookingRef(data.ref)) return paid ? acknowledgeUnmatched('invalid_booking_reference') : ignored();
   const booking = await db.prepare(
     "SELECT merktop_link_id, merktop_deposit_id, price_cents, price_from, deposit_cents, payment_total_cents FROM booking_requests WHERE id = ?",
   ).bind(data.ref).first();
-  if (!booking || booking.merktop_link_id !== data.link_id) return ignored();
+  if (!booking || booking.merktop_link_id !== data.link_id)
+    return paid ? acknowledgeUnmatched(booking ? 'link_mismatch' : 'booking_reference_not_found') : ignored();
   if (paid) {
     const expectedTotal = booking.payment_total_cents ?? (booking.price_cents == null || booking.price_from ? 4000 : booking.price_cents);
     if (amount !== booking.deposit_cents || data.amount_total !== expectedTotal) return mismatch();
+    const linked = await db.prepare('SELECT id FROM booking_requests WHERE merktop_deposit_id=?').bind(data.deposit_id).first();
+    if ((booking.merktop_deposit_id && booking.merktop_deposit_id !== data.deposit_id) || (linked && linked.id !== data.ref))
+      return acknowledgeUnmatched('deposit_mismatch');
     // Capture the payer email collected by Merktop Payments checkout BEFORE the paid
     // transition, so the confirmation email is queued only once payment is confirmed.
     if (validEmail(data.customer_email)) {
@@ -268,6 +287,11 @@ async function merktopWebhook(request, env, ctx) {
        AND (merktop_deposit_id IS NULL OR merktop_deposit_id=?)
        AND (payment_event_at IS NULL OR payment_event_at<=?)`,
     ).bind(data.deposit_id, event.created, data.ref, data.link_id, data.deposit_id, event.created).run();
+    const association = await db.prepare('SELECT merktop_deposit_id,payment_status FROM booking_requests WHERE id=?').bind(data.ref).first();
+    if (association?.merktop_deposit_id !== data.deposit_id) return acknowledgeUnmatched('payment_not_linked');
+    // Existing durable mail trigger remains unchanged; a later receipt write
+    // failure stays retryable without repeating the payment transition.
+    if (association.payment_status === 'paid') await resolveReceipt(db,event);
     try {
       await db.prepare(
         "UPDATE wa_conversations SET state = 'booked', updated_at = unixepoch() WHERE booking_id = ?",
